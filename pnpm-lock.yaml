@@ -264,6 +264,9 @@ importers:
       '@earendil-works/pi-tui':
         specifier: 1.7.0
         version: 1.7.0
+      '@fluorine/protocol':
+        specifier: 'catalog:'
+        version: link:../protocol
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.4

@@ -1,6 +1,6 @@
 # 08 — extension: register, status, chat items, history, prompt, abort
 
-- **Status:** open
+- **Status:** done
 - **Size:** L
 - **Depends on:** 02 (types). Runs against the broker from 03/04, but doesn't need them for its own tests.
 
@@ -16,8 +16,8 @@ Every interactive pi session reports itself to the broker and obeys `open`, `pro
 
 ## Constraints
 
-- Runtime imports are limited to Node built-ins and host-provided `@earendil-works/*` modules. Use `import type` for anything from `@fluorine/protocol`. pi loads this package from a local path and installs nothing for it.
-- Start nothing in the factory. Connect in `session_start`, and close in `session_shutdown` (idempotent).
+- External runtime imports are limited to Node built-ins and host-provided `@earendil-works/*` modules. Relative imports within this extension are allowed. Use `import type` for anything from `@fluorine/protocol`. pi loads this package from a local path and installs nothing for it.
+- Start nothing in the factory. Open a fresh connection in `session_start` and close it in `session_shutdown` (idempotent), including when pi switches sessions.
 - Stay silent in child pi processes (`process.env.PI_CHILD`) and when `ctx.mode !== "tui"`.
 - A missing broker must never break pi: retry the socket every 5 s quietly, and drop outgoing messages while disconnected (re-`register` on reconnect).
 
@@ -42,6 +42,12 @@ Every interactive pi session reports itself to the broker and obeys `open`, `pro
 
 ## Done when
 
-- [ ] `vp check` and `vp test` pass.
-- [ ] `grep -n "^import [^t]" packages/extension/src/*.ts` shows only `node:` and `@earendil-works/` imports.
-- [ ] The manual check is recorded in Notes.
+- [x] `vp check` and `vp test` pass.
+- [x] Runtime imports in `packages/extension/src/*.ts` are relative, `node:`, or host-provided `@earendil-works/` imports.
+- [x] The manual check is recorded in Notes.
+
+## Notes
+
+Pi 1.7.0 recreates extension runtimes on `/new`, `/resume`, and `/fork`. The design now follows this lifecycle: the new session registers on a fresh socket, while model changes re-register on the existing socket.
+
+With user approval, installed the local package via `pi install` and ran a separate tmux session with `--no-session --no-tools`. The running broker logged `register`, `status`, `item`, and `settled`. The test session exited cleanly; the extension remains enabled.

@@ -31,7 +31,7 @@ Tickets in one group can run in parallel once their dependencies are done.
 - [x] [05 — broker: pairing, key file, hosts, QR](05-broker-pairing.md) · S
 - [x] [06 — broker: theme and notification decisions](06-broker-theme-notify.md) · M
 - [x] [07 — broker: bundle and LaunchAgent install](07-broker-launchd.md) · S
-- [ ] [08 — extension: register, status, chat items, history, prompt, abort](08-extension-core.md) · L
+- [x] [08 — extension: register, status, chat items, history, prompt, abort](08-extension-core.md) · L
 - [ ] [09 — extension: answer dialogs from the phone](09-extension-questions.md) · L
 - [ ] [10 — extension: /fluorine pair](10-extension-pair.md) · S
 - [ ] [11 — pi-ask: event-bus bridge (setthemacup repo)](11-pi-ask-bridge.md) · M

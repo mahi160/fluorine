@@ -1,1 +1,215 @@
-export {};
+import { randomUUID } from "node:crypto";
+import { basename } from "node:path";
+import type {
+  ExtensionContext,
+  ExtensionFactory,
+  MessageStartEvent,
+} from "@earendil-works/pi-coding-agent";
+import type { ChatItem, SessionInfo, Status } from "@fluorine/protocol";
+import { createLink } from "./link.ts";
+import {
+  entriesToItems,
+  messageErrorToItem,
+  messageToItem,
+  outcomeOf,
+  toolEndToItem,
+  toolStartToItem,
+} from "./map.ts";
+
+const fluorine: ExtensionFactory = (pi) => {
+  if (process.env.PI_CHILD) return;
+
+  const link = createLink();
+  const activeMessages = new Map<"assistant" | "user", { id: string; lastSent: number }>();
+  const activeTools = new Map<string, ChatItem>();
+  let current: ExtensionContext | undefined;
+  let restoreNotify: (() => void) | undefined;
+  let tmux: SessionInfo["tmux"] = null;
+  let status: Status = "idle";
+  let waiting = false;
+  let startedAt: number | undefined;
+  let outcome = outcomeOf([]);
+
+  function updateContext(ctx: ExtensionContext): boolean {
+    if (!current) return false;
+    current = ctx;
+    return true;
+  }
+
+  function sendStatus() {
+    link.send({ t: "status", status: waiting ? "waiting" : status });
+  }
+
+  function register() {
+    if (!current) return;
+    const { sessionManager, cwd, model } = current;
+    link.send({
+      t: "register",
+      session: {
+        id: sessionManager.getSessionId(),
+        pid: process.pid,
+        cwd,
+        project: basename(cwd),
+        tmux,
+        model: model ? `${model.provider}/${model.id}` : null,
+      },
+    });
+    sendStatus();
+  }
+
+  function notice(text: string) {
+    link.send({
+      t: "item",
+      item: { id: randomUUID(), role: "notice", text: text.slice(0, 4_000), ts: Date.now() },
+    });
+  }
+
+  link.onMessage((message) => {
+    if (!current) return;
+    switch (message.t) {
+      case "open":
+        link.send({
+          t: "history",
+          requestId: message.requestId,
+          items: entriesToItems(current.sessionManager.buildContextEntries()),
+        });
+        break;
+      case "prompt":
+        try {
+          if (current.isIdle()) pi.sendUserMessage(message.text);
+          else pi.sendUserMessage(message.text, { deliverAs: message.deliverAs });
+        } catch {
+          notice("Could not deliver the phone prompt");
+        }
+        break;
+      case "abort":
+        current.abort();
+        break;
+    }
+  });
+
+  pi.on("session_start", async (_, ctx) => {
+    if (ctx.mode !== "tui") return;
+    current = ctx;
+    const pane = process.env.TMUX_PANE;
+    if (pane) {
+      try {
+        const result = await pi.exec("tmux", ["display-message", "-p", "-t", pane, "#S:#I #W"], {
+          timeout: 1_000,
+        });
+        const label = result.stdout.trim();
+        if (result.code === 0 && label) tmux = { pane, label };
+      } catch {
+        // The pane may disappear while Pi starts.
+      }
+    }
+    if (!current) return;
+    const { ui } = current;
+    const original = ui.notify.bind(ui);
+    const notify: typeof ui.notify = (message, type) => {
+      original(message, type);
+      notice(message);
+    };
+    ui.notify = notify;
+    restoreNotify = () => {
+      if (ui.notify === notify) ui.notify = original;
+    };
+    link.start(register);
+  });
+
+  pi.on("session_shutdown", () => {
+    current = undefined;
+    restoreNotify?.();
+    link.close();
+  });
+
+  pi.on("model_select", (_, ctx) => {
+    if (updateContext(ctx)) register();
+  });
+
+  pi.on("agent_start", (_, ctx) => {
+    if (!updateContext(ctx)) return;
+    status = "working";
+    startedAt = Date.now();
+    outcome = outcomeOf([]);
+    sendStatus();
+  });
+
+  pi.on("agent_end", (event, ctx) => {
+    if (updateContext(ctx)) outcome = outcomeOf(event.messages);
+  });
+
+  pi.on("agent_settled", (event, ctx) => {
+    if (!updateContext(ctx)) return;
+    const result =
+      event.aborted && outcome.outcome !== "aborted"
+        ? { outcome: "aborted" as const, preview: "Agent stopped" }
+        : outcome;
+    const durationMs = startedAt === undefined ? 0 : Date.now() - startedAt;
+    startedAt = undefined;
+    status = result.outcome === "error" ? "error" : "idle";
+    link.send({ t: "settled", ...result, durationMs });
+    sendStatus();
+  });
+
+  pi.on("ui_prompt_start", (_, ctx) => {
+    if (!updateContext(ctx)) return;
+    waiting = true;
+    sendStatus();
+  });
+
+  pi.on("ui_prompt_end", (_, ctx) => {
+    if (!updateContext(ctx)) return;
+    waiting = false;
+    sendStatus();
+  });
+
+  function publishMessage(
+    message: MessageStartEvent["message"],
+    phase: "start" | "update" | "end",
+  ) {
+    if (message.role !== "user" && message.role !== "assistant") return;
+    let stream = phase === "start" ? undefined : activeMessages.get(message.role);
+    if (!stream) {
+      stream = { id: randomUUID(), lastSent: -Infinity };
+      activeMessages.set(message.role, stream);
+    }
+    if (phase === "end") activeMessages.delete(message.role);
+    const now = Date.now();
+    if (phase === "update" && now - stream.lastSent < 250) return;
+    const item = messageToItem(stream.id, message);
+    if (item) {
+      stream.lastSent = now;
+      link.send({ t: "item", item });
+    }
+    if (phase === "end") {
+      const error = messageErrorToItem(stream.id, message);
+      if (error) link.send({ t: "item", item: error });
+    }
+  }
+
+  pi.on("message_start", (event, ctx) => {
+    if (updateContext(ctx)) publishMessage(event.message, "start");
+  });
+  pi.on("message_update", (event, ctx) => {
+    if (updateContext(ctx)) publishMessage(event.message, "update");
+  });
+  pi.on("message_end", (event, ctx) => {
+    if (updateContext(ctx)) publishMessage(event.message, "end");
+  });
+
+  pi.on("tool_execution_start", (event, ctx) => {
+    if (!updateContext(ctx)) return;
+    const item = toolStartToItem(event, Date.now());
+    activeTools.set(item.id, item);
+    link.send({ t: "item", item });
+  });
+  pi.on("tool_execution_end", (event, ctx) => {
+    if (!updateContext(ctx)) return;
+    const item = toolEndToItem(event, Date.now(), activeTools.get(event.toolCallId));
+    activeTools.delete(item.id);
+    link.send({ t: "item", item });
+  });
+};
+
+export default fluorine;

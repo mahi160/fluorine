@@ -43,7 +43,7 @@ The JS packages live in a Vite+ (`vp`) pnpm monorepo. `apps/mobile` is a Flutter
 
 ## Session model
 
-One pi process = one extension = one Unix-socket connection = at most one session at a time. When pi switches session (`/new`, `/resume`, fork), the extension sends `register` again on the same connection and the broker replaces the entry. When the connection closes, the broker drops the session.
+Each active pi extension runtime opens one Unix-socket connection and registers at most one session. On `/new`, `/resume`, or fork, pi shuts down the old runtime and starts a new one. The broker drops the old registration when that socket closes; the new extension registers on a fresh connection. A model change re-registers the same session on its existing connection.
 
 `SessionInfo`:
 

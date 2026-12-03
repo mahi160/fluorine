@@ -1,0 +1,106 @@
+import type { MessageStartEvent, SessionEntry } from "@earendil-works/pi-coding-agent";
+import type { ChatItem, ExtToBroker } from "@fluorine/protocol";
+
+type Message = MessageStartEvent["message"];
+type Content = Extract<Message, { role: "user" | "assistant" }>["content"];
+type ToolEvent = { toolCallId: string; toolName: string };
+type Outcome = Pick<Extract<ExtToBroker, { t: "settled" }>, "outcome" | "preview">;
+
+function textParts(content: Content): string[] {
+  if (typeof content === "string") return [content];
+  return content.flatMap((part) => (part.type === "text" ? [part.text] : []));
+}
+
+export function messageToItem(id: string, message: Message): ChatItem | null {
+  if (message.role !== "assistant" && message.role !== "user") return null;
+  const text = textParts(message.content).join("\n").slice(0, 4_000);
+  return text ? { id, role: message.role, text, ts: message.timestamp } : null;
+}
+
+export function messageErrorToItem(id: string, message: Message): ChatItem | null {
+  if (message.role !== "assistant" || message.stopReason !== "error" || !message.errorMessage) {
+    return null;
+  }
+  return {
+    id: `${id}:error`,
+    role: "notice",
+    text: message.errorMessage.slice(0, 4_000),
+    ts: message.timestamp,
+  };
+}
+
+function toolArgs(args: unknown): string {
+  if (typeof args === "string") return args;
+  if (args === null || typeof args !== "object") return "";
+  if ("command" in args && typeof args.command === "string") return args.command;
+  if ("path" in args && typeof args.path === "string") return args.path;
+  return Object.keys(args).join(", ");
+}
+
+export function toolStartToItem(event: ToolEvent & { args: unknown }, ts: number): ChatItem {
+  const args = toolArgs(event.args).replace(/\s+/g, " ").trim();
+  return {
+    id: event.toolCallId,
+    role: "tool",
+    text: (args ? `${event.toolName}: ${args}` : event.toolName).slice(0, 120),
+    ts,
+    tool: { name: event.toolName, status: "running" },
+  };
+}
+
+export function toolEndToItem(
+  event: ToolEvent & { isError: boolean },
+  ts: number,
+  start?: ChatItem,
+): ChatItem {
+  return {
+    id: event.toolCallId,
+    role: "tool",
+    text: start?.text ?? event.toolName.slice(0, 120),
+    ts: start?.ts ?? ts,
+    tool: { name: event.toolName, status: event.isError ? "error" : "ok" },
+  };
+}
+
+export function entriesToItems(entries: SessionEntry[]): ChatItem[] {
+  const items = new Map<string, ChatItem>();
+  for (const entry of entries) {
+    if (entry.type !== "message") continue;
+    const { message } = entry;
+    const item = messageToItem(entry.id, message);
+    if (item) items.set(item.id, item);
+    const error = messageErrorToItem(entry.id, message);
+    if (error) items.set(error.id, error);
+    if (message.role === "assistant") {
+      for (const part of message.content) {
+        if (part.type !== "toolCall") continue;
+        const tool = toolStartToItem(
+          { toolCallId: part.id, toolName: part.name, args: part.arguments },
+          message.timestamp,
+        );
+        items.set(tool.id, tool);
+      }
+    } else if (message.role === "toolResult") {
+      const tool = toolEndToItem(message, message.timestamp, items.get(message.toolCallId));
+      items.set(tool.id, tool);
+    }
+  }
+  return [...items.values()].slice(-50);
+}
+
+export function outcomeOf(messages: Message[]): Outcome {
+  const assistant = messages.findLast((message) => message.role === "assistant");
+  if (assistant?.stopReason === "aborted" || assistant?.stopReason === "error") {
+    return {
+      outcome: assistant.stopReason,
+      preview: (assistant.errorMessage ?? "Agent stopped").slice(0, 100),
+    };
+  }
+  if (!assistant) return { outcome: "done", preview: "Ready for input" };
+  const preview = textParts(assistant.content)
+    .join(" ")
+    .replace(/\*\*Touched:\*\*[\s\S]*$/, "")
+    .trim()
+    .slice(0, 100);
+  return { outcome: "done", preview: preview || "Ready for input" };
+}
