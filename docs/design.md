@@ -1,0 +1,234 @@
+# fluorine — design
+
+The single source of truth for how fluorine works. Tickets point here; when a ticket and this file disagree, this file wins, and the ticket gets fixed.
+
+## What it is
+
+A small Android app plus a pi extension and a Mac-side broker. It shows every running pi session (pi runs in tmux), notifies when a session finishes or needs you, and lets you answer pi's questions, send a prompt, or stop a turn. It is a status-and-quick-action app with a chat view, not a terminal.
+
+Out of scope for v1: starting new sessions from the phone, model/thinking switching, slash commands, reach from outside the home network without Tailscale, iOS, Play Store.
+
+## Pieces
+
+```
+pi + extension ─┐  NDJSON over Unix socket        WebSocket, NaCl-sealed frames
+pi + extension ─┼──────────────────────────► broker ◄──────────────────────────── Android app (Flutter)
+pi + extension ─┘  ~/.local/state/fluorine/       (LaunchAgent)   ws://<host>:47821/   foreground service
+                   broker.sock
+```
+
+| Path | Language | Role |
+|---|---|---|
+| `packages/protocol` | TypeScript | Message types, validators for app→broker messages, NaCl seal/open, shared JSON fixtures |
+| `packages/extension` | TypeScript | pi extension. One per pi process. Reports its session to the broker, carries phone actions back into pi. No runtime dependencies (type-only imports from protocol) |
+| `packages/broker` | TypeScript (Node 24) | Always-on process under launchd. Owns the pairing key, the session registry, the phone connection, theme and notification decisions. Bundled with `vp pack` to one file |
+| `apps/mobile` | Dart (Flutter) | Android app. A foreground-service isolate owns the connection and the notifications; the UI isolate renders two screens |
+
+The JS packages live in a Vite+ (`vp`) pnpm monorepo. `apps/mobile` is a Flutter project in the same repo, with its own `flutter` commands.
+
+## Constants
+
+| Name | Value |
+|---|---|
+| Broker WebSocket port | `47821`, bound to `0.0.0.0` |
+| Extension socket | `~/.local/state/fluorine/broker.sock` (dir mode `0700`) |
+| Pairing file | `~/.config/fluorine/pairing.json` (mode `0600`): `{"v":1,"key":"<base64 32 bytes>","createdAt":"<ISO>"}` |
+| LaunchAgent label | `dev.fluorine.broker` |
+| History sent on open | last 50 chat items |
+| Mac "active" threshold | HID idle time < 120 000 ms |
+| Min run length to notify | 3 000 ms (same as pi-notify) |
+| Clip lengths | item text 4 000 chars, `lastLine` 120, notify preview 100 |
+| Handshake timeout | 10 s |
+| Broker WebSocket ping | every 25 s |
+
+## Session model
+
+One pi process = one extension = one Unix-socket connection = at most one session at a time. When pi switches session (`/new`, `/resume`, fork), the extension sends `register` again on the same connection and the broker replaces the entry. When the connection closes, the broker drops the session.
+
+`SessionInfo`:
+
+```ts
+{ id: string;            // ctx.sessionManager.getSessionId()
+  pid: number;           // process.pid
+  cwd: string;           // ctx.cwd
+  project: string;       // basename(cwd)
+  tmux: { pane: string; label: string } | null;  // $TMUX_PANE, `#S:#I #W`
+  model: string | null } // `${ctx.model.provider}/${ctx.model.id}`
+```
+
+`SessionSummary` (broker → app) = `SessionInfo` + `{ status: "idle" | "working" | "waiting" | "error"; lastLine: string; updatedAt: number }`.
+
+Status rules (extension computes, broker stores):
+
+| pi event | status |
+|---|---|
+| `agent_start` | `working` |
+| `ui_prompt_start`, or a question is added | `waiting` |
+| `ui_prompt_end` and no question pending | back to `working` if a run is active, else `idle` |
+| `agent_settled` with outcome `done` / `aborted` | `idle` |
+| `agent_settled` with outcome `error` | `error` (until the next `agent_start`) |
+
+## Chat items
+
+```ts
+type ChatItem = {
+  id: string;                       // stable; the same id again means "replace" (streaming)
+  role: "user" | "assistant" | "tool" | "notice";
+  text: string;                     // markdown for assistant; one-line summary for tool
+  ts: number;                       // epoch ms
+  tool?: { name: string; status: "running" | "ok" | "error" };
+};
+```
+
+- User and assistant messages come from `message_start` / `message_update` / `message_end` (see pi docs `extensions.md`, "message_start / message_update / message_end"). Assistant text is the joined `text` content blocks; thinking blocks are dropped. Streaming updates are throttled to one `item` per 250 ms per message, plus a final one on `message_end`.
+- Tool items come from `tool_execution_start` / `tool_execution_end`. `id` = `toolCallId`. `text` = tool name plus a one-line argument summary (e.g. `bash: pnpm test`, `read: src/x.ts`), clipped to 120 chars.
+- `notice` is for `ctx.ui.notify` messages and errors.
+- History (on `open`) is built from `ctx.sessionManager.buildContextEntries()`, mapped with the same rules, last 50 items.
+
+## Questions
+
+pi gives extensions no API to answer another extension's dialog. The extension therefore wraps the shared `ctx.ui` object's `select`, `confirm` and `input` (the approach PiRC uses, MIT, `extension/src/questions.ts` in github.com/pirc-dev/pirc). The terminal dialog still shows. An answer from the phone resolves the caller's promise and aborts the terminal dialog through the `signal` option pi's dialogs take. Whichever side answers first wins. `editor` and `custom` are reported as view-only questions (`answerable: false`).
+
+`ask_user_question` (the local `pi-ask` extension in the setthemacup repo) draws its own `ctx.ui.custom` dialog. It joins through pi's shared event bus (`pi.events`), see ticket 11:
+
+- `pi-ask` emits `pi-ask:prompt` `{ requestId, questions: [{ id, label, prompt, options: [{ value, label, description? }], allowOther }] }` when it opens, and `pi-ask:closed` `{ requestId }` when it closes for any reason.
+- fluorine emits `pi-ask:answer` `{ requestId, answers: [{ id, value, label }] }`. `pi-ask` closes its dialog with those answers.
+
+```ts
+type Question = {
+  id: string;
+  kind: "select" | "confirm" | "input" | "questionnaire" | "view";
+  title: string;
+  message?: string;              // confirm body
+  options?: string[];            // select
+  placeholder?: string;          // input
+  items?: QuestionnaireItem[];   // questionnaire (pi-ask)
+  answerable: boolean;
+};
+type QuestionnaireItem = { id: string; label: string; prompt: string;
+  options: { value: string; label: string; description?: string }[]; allowOther: boolean };
+type AnswerValue =
+  | string                                           // select (the option text), input
+  | boolean                                          // confirm
+  | { id: string; value: string; label: string }[]   // questionnaire
+  | null;                                            // cancel
+```
+
+## Extension ↔ broker protocol
+
+Newline-delimited JSON over the Unix socket. Every message has a `t` field. The socket is local and `0700`, so there is no encryption on this hop.
+
+Extension → broker:
+
+| `t` | Fields |
+|---|---|
+| `register` | `session: SessionInfo` |
+| `status` | `status`, `lastLine?` |
+| `item` | `item: ChatItem` |
+| `history` | `requestId`, `items: ChatItem[]` |
+| `question` | `question: Question` |
+| `question_closed` | `questionId` |
+| `settled` | `outcome: "done" \| "error" \| "aborted"`, `preview`, `durationMs` |
+| `pair` | `requestId` |
+
+Broker → extension:
+
+| `t` | Fields |
+|---|---|
+| `open` | `requestId` (reply with `history`) |
+| `prompt` | `text`, `deliverAs: "steer" \| "followUp"` |
+| `abort` | — |
+| `answer` | `questionId`, `value: AnswerValue` |
+| `pair_result` | `requestId`, `qr: string` (terminal-rendered QR), `payload: PairingPayload` |
+
+## Broker ↔ app protocol
+
+WebSocket at `ws://<host>:47821/`. Text frames only.
+
+**Handshake**
+
+1. On connect, the broker sends one plaintext frame: `{"t":"challenge","v":1,"c":"<base64 16 random bytes>"}`.
+2. Every later frame in both directions is `base64( nonce(24 bytes) ‖ secretbox(utf8(json), nonce, key) )`, where `json` is an envelope `{ "seq": n, "msg": { "t": ..., ... } }`.
+3. The app's first sealed message is `hello` `{ t: "hello", c: <the challenge>, client: "fluorine-android/<version>" }`.
+4. The broker closes with code `4001` when a frame does not open, `hello.c` does not match, `hello` is missing after 10 s, or `seq` is not exactly the previous `seq + 1`. Each direction starts at `seq: 1` per connection. The challenge plus `seq` stops replays across and within connections.
+5. After `hello`, the broker sends `theme` then `sessions`.
+
+The broker validates every app message after opening it (the trust boundary). Invalid messages are dropped with an `error` reply; the connection stays open.
+
+App → broker:
+
+| `t` | Fields |
+|---|---|
+| `hello` | `c`, `client` |
+| `open` | `sessionId` |
+| `prompt` | `sessionId`, `text`, `deliverAs?: "steer" \| "followUp"` (the broker defaults to `followUp`; the extension ignores it when pi is idle) |
+| `abort` | `sessionId` |
+| `answer` | `sessionId`, `questionId`, `value: AnswerValue` |
+
+Broker → app:
+
+| `t` | Fields |
+|---|---|
+| `challenge` | plaintext, see above |
+| `sessions` | `sessions: SessionSummary[]`, sent in full on every change, sorted by `updatedAt` desc |
+| `history` | `sessionId`, `items: ChatItem[]`, `questions: Question[]` (pending) |
+| `item` | `sessionId`, `item: ChatItem` (only for sessions this connection has `open`ed) |
+| `question` | `sessionId`, `question: Question` (to every connection) |
+| `question_closed` | `sessionId`, `questionId` |
+| `notify` | `sessionId`, `kind: "done" \| "error" \| "aborted" \| "waiting"`, `title`, `body`, `question?: Question` |
+| `theme` | `theme: Theme` |
+| `error` | `message` |
+
+## Notifications
+
+The broker decides; the app only displays. It sends `notify` when:
+
+- `settled` arrives with `durationMs >= 3000`. Kind = outcome. Title = `π ✓` / `π ✗` / `π ■`. Body = `<tmux label or project> · <preview>`.
+- `question` arrives while that session had no pending question. Kind = `waiting`, title `π ?`, body `<label> · <question.title>`, plus the question.
+
+…and only when the Mac is idle: HID idle time ≥ 120 000 ms, read from `ioreg -c IOHIDSystem` (`HIDIdleTime`, nanoseconds). When the read fails, treat the Mac as idle (notify).
+
+The app shows a notification for each `notify`. Action buttons: `confirm` → Yes / No; `select` with ≤ 3 options → one button per option; anything else → tap opens the chat. A `question_closed` cancels that question's notification.
+
+## Pairing and finding the Mac
+
+`/fluorine pair` in pi asks the broker (`pair`), which:
+
+1. generates a new 32-byte key, writes `pairing.json` (`0600`), and closes all app connections (the old key stops working);
+2. builds `PairingPayload` `{ "v": 1, "k": "<base64 key>", "p": 47821, "h": [hosts…] }`. Hosts, in this order: Tailscale MagicDNS name (`tailscale status --json` → `Self.DNSName`, trailing dot removed; skipped when the CLI is missing), every non-internal IPv4 from `os.networkInterfaces()` (this includes the Tailscale `100.x` address), `<scutil --get LocalHostName>.local`;
+3. returns `qr` (the payload JSON rendered as a terminal QR with the `qrcode` package, `type: "utf8"`) and the payload. The extension shows the QR in pi.
+
+The app scans the QR, stores the payload in `flutter_secure_storage`, and from then on races a connection to every host at once. The first to finish the handshake wins and the others close. Reconnect backoff: 1 s, 2 s, 5 s, then every 10 s.
+
+## Theme
+
+The broker reads `~/.config/theme` (name, e.g. `kanagawa-wave`) and `~/.pi/agent/themes/current.json` (the pi theme the `theme` command writes). It watches both and sends `theme` on change.
+
+```ts
+type Theme = { name: string; bg: string; surface: string; text: string; muted: string;
+               accent: string; success: string; warning: string; error: string };
+```
+
+Mapping from the pi theme JSON: `resolve(x)` = `vars[x]` when `x` is a var name, `x` itself when it starts with `#`. `bg` = `vars.bg0`; `surface` = `resolve(colors.userMessageBg)`; `text` = `resolve(colors.userMessageText)`; `muted` = `resolve(colors.muted)`; `accent` / `success` / `warning` / `error` = `resolve(colors.<same>)`. Any missing value falls back to the Kanagawa Wave value from `~/.pi/agent/themes/kanagawa-wave.json`, hard-coded in the broker.
+
+The app builds a Material 3 dark `ColorScheme` from it: `surface` = bg, `surfaceContainer` = surface, `primary` = accent, `error` = error, `onSurface` = text, `onSurfaceVariant` = muted.
+
+## App screens
+
+1. **Sessions** — one card per session: tmux label (or "no tmux"), project, a status chip (idle / working / **needs you** / error) in theme colours, `lastLine`, model, relative time. "Needs you" sorts first. Tap → chat. App bar shows connection state and the connected host.
+2. **Chat** — Gemini-style thread: user bubbles right, assistant markdown left (`flutter_markdown_plus`), tool items as one-line chips, notices small and muted. Pending questions render as an inline card with buttons, a text field (input), or a stepped form (questionnaire). Pill composer at the bottom: a text field, a steer/follow-up toggle shown only while the session is `working`, a send button, and a stop button while `working`.
+
+Plus a one-time **Pair** screen (QR scanner) when nothing is stored.
+
+## Security notes
+
+- Prompts from the phone run tools with your user's permissions. The pairing key is the only gate, so treat it like an SSH key. Re-pair to revoke.
+- Nothing listens publicly unless your router forwards `47821`; don't forward it.
+- The broker logs message types, never message bodies or the key.
+
+## Testing (critical only)
+
+- `packages/protocol`: seal/open round trip, tamper and wrong-key rejection, validator accepts every fixture and rejects malformed ones, cross-language fixtures (a frame sealed in TS opens in Dart and vice versa).
+- `packages/broker`: one integration test over real sockets with a fake extension and a fake app: handshake, wrong key, replayed `seq`, prompt routed to the right session, question → answer round trip, notify suppressed while the Mac is active (idle reader injected).
+- `packages/extension`: dialog wrapper unit test with a fake `ui` object (a phone answer resolves `select` and aborts the terminal dialog; the terminal answer removes the question).
+- `apps/mobile`: protocol models and crypto against the shared fixtures. No widget tests.
