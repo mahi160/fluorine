@@ -1,0 +1,41 @@
+import * as v from "valibot";
+import type { AppToBroker, PairingPayload } from "./types.ts";
+
+const id = v.pipe(v.string(), v.maxLength(128));
+const text = v.pipe(v.string(), v.maxLength(20_000));
+const answerValue = v.union([
+  text,
+  v.boolean(),
+  v.array(v.object({ id, value: text, label: text })),
+  v.null_(),
+]);
+
+const appMessage = v.variant("t", [
+  v.object({ t: v.literal("hello"), c: v.string(), client: v.pipe(v.string(), v.maxLength(64)) }),
+  v.object({ t: v.literal("open"), sessionId: id }),
+  v.object({
+    t: v.literal("prompt"),
+    sessionId: id,
+    text,
+    deliverAs: v.optional(v.picklist(["steer", "followUp"])),
+  }),
+  v.object({ t: v.literal("abort"), sessionId: id }),
+  v.object({ t: v.literal("answer"), sessionId: id, questionId: id, value: answerValue }),
+]);
+
+const pairingPayload = v.object({
+  v: v.literal(1),
+  k: v.pipe(v.string(), v.regex(/^[A-Za-z0-9+/]{43}=$/)),
+  p: v.literal(47821),
+  h: v.array(v.string()),
+});
+
+export function parseAppMessage(input: unknown): AppToBroker | null {
+  const result = v.safeParse(appMessage, input);
+  return result.success ? result.output : null;
+}
+
+export function parsePairingPayload(input: unknown): PairingPayload | null {
+  const result = v.safeParse(pairingPayload, input);
+  return result.success ? result.output : null;
+}

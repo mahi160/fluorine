@@ -1,0 +1,67 @@
+import { Buffer } from "node:buffer";
+import { type Envelope, newChallenge, newKey, open, seal } from "@fluorine/protocol";
+import nacl from "tweetnacl";
+import { expect, test } from "vite-plus/test";
+import fixture from "../fixtures/crypto.json" with { type: "json" };
+
+const envelope: Envelope = {
+  seq: 1,
+  msg: { t: "prompt", sessionId: "session-1", text: "Review the notes — धन्यवाद" },
+};
+
+test("seals and opens an envelope with a fresh nonce each time", () => {
+  const key = newKey();
+  const frame = seal(key, envelope);
+  const nextFrame = seal(key, envelope);
+  expect(nextFrame).not.toBe(frame);
+  expect(open(key, frame)).toEqual(envelope);
+  expect(open(key, nextFrame)).toEqual(envelope);
+});
+
+test("rejects tampered frames and the wrong key", () => {
+  const key = newKey();
+  const frame = seal(key, envelope);
+  const bytes = Buffer.from(frame, "base64");
+  bytes[bytes.length - 1] ^= 1;
+  const wrongKey = key.slice();
+  wrongKey[0] ^= 1;
+
+  expect(open(key, bytes.toString("base64"))).toBeNull();
+  expect(open(wrongKey, frame)).toBeNull();
+  expect(open(new Uint8Array(31), frame)).toBeNull();
+});
+
+test("rejects garbage, short frames and non-canonical base64", () => {
+  const key = newKey();
+  const frame = seal(key, envelope);
+  expect(open(key, "not a frame")).toBeNull();
+  expect(open(key, "AA==")).toBeNull();
+  expect(open(key, frame + "!")).toBeNull();
+});
+
+test("rejects malformed JSON and invalid envelope headers without validating the message", () => {
+  const key = newKey();
+  const encrypt = (json: string) => {
+    const nonce = nacl.randomBytes(24);
+    const box = nacl.secretbox(Buffer.from(json, "utf8"), nonce, key);
+    return Buffer.concat([nonce, box]).toString("base64");
+  };
+  expect(open(key, encrypt("{"))).toBeNull();
+  expect(open(key, encrypt('{"seq":1}'))).toBeNull();
+  expect(open(key, encrypt('{"seq":"1","msg":null}'))).toBeNull();
+  expect(open(key, encrypt('{"seq":1,"msg":null}'))).toEqual({ seq: 1, msg: null });
+});
+
+test("opens the committed cross-language fixture frames", () => {
+  const key = Buffer.from(fixture.key, "base64");
+  for (const { envelope, frame } of fixture.frames) {
+    expect(open(key, frame)).toEqual(envelope);
+  }
+});
+
+test("encodes a 16-byte challenge in base64", () => {
+  const challenge = newChallenge();
+  const bytes = Buffer.from(challenge, "base64");
+  expect(bytes.length).toBe(16);
+  expect(bytes.toString("base64")).toBe(challenge);
+});

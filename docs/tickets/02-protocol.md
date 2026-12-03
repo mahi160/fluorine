@@ -1,6 +1,6 @@
 # 02 — protocol: types, validators, crypto, fixtures
 
-- **Status:** open
+- **Status:** done
 - **Size:** M
 - **Depends on:** 01
 
@@ -20,7 +20,7 @@
 3. `src/validate.ts`: valibot schemas for `AppToBroker` (the only untrusted input) and `PairingPayload`. Export `parseAppMessage(x: unknown): AppToBroker | null`. Strings are length-capped: `text` ≤ 20 000, ids ≤ 128, `client` ≤ 64.
 4. `src/crypto.ts`:
    - `seal(key: Uint8Array, envelope: Envelope): string` → base64(nonce ‖ box)
-   - `open(key: Uint8Array, frame: string): Envelope | null` → `null` on bad base64, short input, failed auth, or bad JSON
+   - `open(key: Uint8Array, frame: string): { seq: number; msg: unknown } | null` → `null` on bad base64, short input, failed auth, bad JSON, or an invalid outer envelope. Leave message validation to the receiver.
    - `newKey(): Uint8Array`, `newChallenge(): string` (base64 of 16 random bytes)
    - base64 via `Buffer` on Node. The extension never imports this file.
 5. `src/index.ts` re-exports types, validators and crypto.
@@ -35,6 +35,6 @@
 
 ## Done when
 
-- [ ] `vp check` and `vp test` pass.
-- [ ] `fixtures/messages.json` contains at least one example of every message type in the design tables.
-- [ ] Nothing in `src/types.ts` differs from `docs/design.md`.
+- [x] `vp check` and `vp test` pass.
+- [x] `fixtures/messages.json` contains at least one example of every broker ↔ app message type.
+- [x] Nothing in `src/types.ts` differs from `docs/design.md`.

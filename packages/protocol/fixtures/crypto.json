@@ -1,0 +1,40 @@
+{
+  "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+  "frames": [
+    {
+      "envelope": {
+        "seq": 1,
+        "msg": {
+          "t": "hello",
+          "c": "AAECAwQFBgcICQoLDA0ODw==",
+          "client": "fluorine-android/0.1.0"
+        }
+      },
+      "frame": "TIocDCrf4MFI5WphSTM1grF81QPXRgzFCxTaDgGAvwUqddAGTV0binxbg8Rmwa6GkyqZB0LyoNWMC6xE2UcKRBiWu6GZdbpqwGykirVZbW0qto9m0t7t2j6w5jgN9SVea+Rw3xjaXXtixrII1eDb+flVJ6LmXOw8+7e4egstUaDCf2clbFM="
+    },
+    {
+      "envelope": {
+        "seq": 2,
+        "msg": {
+          "t": "prompt",
+          "sessionId": "session-1",
+          "text": "Review the notes — धन्यवाद"
+        }
+      },
+      "frame": "FzzhZ9cGcgr77Cvub8SqAnBfuaKQ+KTO0T1KV0hDcwSiuiKYH5IPbDmB72krypB26Vq5bZjgV+CqOm5tI5mKzdZLTHxH29q3We6kUlMToUm6svBqo+sIm1AyZ3TkjQ/GBV/ZHhexSEt8w1NGk/3nCzLheTo42DT//8i00BRpfTEdCth5vkO2alq8MFT+zS7Ffbo="
+    },
+    {
+      "envelope": {
+        "seq": 3,
+        "msg": {
+          "t": "notify",
+          "sessionId": "session-1",
+          "kind": "done",
+          "title": "π ✓",
+          "body": "example · Done"
+        }
+      },
+      "frame": "XFR/XWrTaCQjOGYXgfNT9HsXEySshFQ2m3uZJr0e544llPMnaKIb08wzkJ/V0CO9vwDoPvA20kbQQG68AdQU2LTJf8kntR0DXIIXRzk+16tGVDKBzfPNgnA7OwqhaUllehmdGZbNpm6KZswQ5NXy7z9Sb8e/716fpp3EFeckJqbhzE3pjCbJGyrtAVOy5kHFNDggKPWS"
+    }
+  ]
+}

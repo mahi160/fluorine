@@ -153,7 +153,7 @@ WebSocket at `ws://<host>:47821/`. Text frames only.
 4. The broker closes with code `4001` when a frame does not open, `hello.c` does not match, `hello` is missing after 10 s, or `seq` is not exactly the previous `seq + 1`. Each direction starts at `seq: 1` per connection. The challenge plus `seq` stops replays across and within connections.
 5. After `hello`, the broker sends `theme` then `sessions`.
 
-The broker validates every app message after opening it (the trust boundary). Invalid messages are dropped with an `error` reply; the connection stays open.
+Opening a frame authenticates it and checks the envelope has an integer `seq` and a `msg` field. The message remains untrusted until validated. The broker checks the sequence before validating the app message. Invalid messages are dropped with an `error` reply; the connection stays open.
 
 App → broker:
 

@@ -1,0 +1,103 @@
+export type Status = "idle" | "working" | "waiting" | "error";
+
+export type SessionInfo = {
+  id: string;
+  pid: number;
+  cwd: string;
+  project: string;
+  tmux: { pane: string; label: string } | null;
+  model: string | null;
+};
+
+export type SessionSummary = SessionInfo & {
+  status: Status;
+  lastLine: string;
+  updatedAt: number;
+};
+
+export type ChatItem = {
+  id: string;
+  role: "user" | "assistant" | "tool" | "notice";
+  text: string;
+  ts: number;
+  tool?: { name: string; status: "running" | "ok" | "error" };
+};
+
+export type Question = {
+  id: string;
+  kind: "select" | "confirm" | "input" | "questionnaire" | "view";
+  title: string;
+  message?: string;
+  options?: string[];
+  placeholder?: string;
+  items?: QuestionnaireItem[];
+  answerable: boolean;
+};
+
+export type QuestionnaireItem = {
+  id: string;
+  label: string;
+  prompt: string;
+  options: { value: string; label: string; description?: string }[];
+  allowOther: boolean;
+};
+
+export type AnswerValue = string | boolean | { id: string; value: string; label: string }[] | null;
+
+export type Theme = {
+  name: string;
+  bg: string;
+  surface: string;
+  text: string;
+  muted: string;
+  accent: string;
+  success: string;
+  warning: string;
+  error: string;
+};
+
+export type PairingPayload = { v: 1; k: string; p: 47821; h: string[] };
+
+export type ExtToBroker =
+  | { t: "register"; session: SessionInfo }
+  | { t: "status"; status: Status; lastLine?: string }
+  | { t: "item"; item: ChatItem }
+  | { t: "history"; requestId: string; items: ChatItem[] }
+  | { t: "question"; question: Question }
+  | { t: "question_closed"; questionId: string }
+  | { t: "settled"; outcome: "done" | "error" | "aborted"; preview: string; durationMs: number }
+  | { t: "pair"; requestId: string };
+
+export type BrokerToExt =
+  | { t: "open"; requestId: string }
+  | { t: "prompt"; text: string; deliverAs: "steer" | "followUp" }
+  | { t: "abort" }
+  | { t: "answer"; questionId: string; value: AnswerValue }
+  | { t: "pair_result"; requestId: string; qr: string; payload: PairingPayload };
+
+export type AppToBroker =
+  | { t: "hello"; c: string; client: string }
+  | { t: "open"; sessionId: string }
+  | { t: "prompt"; sessionId: string; text: string; deliverAs?: "steer" | "followUp" }
+  | { t: "abort"; sessionId: string }
+  | { t: "answer"; sessionId: string; questionId: string; value: AnswerValue };
+
+export type BrokerToApp =
+  | { t: "challenge"; v: 1; c: string }
+  | { t: "sessions"; sessions: SessionSummary[] }
+  | { t: "history"; sessionId: string; items: ChatItem[]; questions: Question[] }
+  | { t: "item"; sessionId: string; item: ChatItem }
+  | { t: "question"; sessionId: string; question: Question }
+  | { t: "question_closed"; sessionId: string; questionId: string }
+  | {
+      t: "notify";
+      sessionId: string;
+      kind: "done" | "error" | "aborted" | "waiting";
+      title: string;
+      body: string;
+      question?: Question;
+    }
+  | { t: "theme"; theme: Theme }
+  | { t: "error"; message: string };
+
+export type Envelope = { seq: number; msg: AppToBroker | BrokerToApp };
