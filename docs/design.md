@@ -148,10 +148,11 @@ WebSocket at `ws://<host>:47821/`. Text frames only.
 **Handshake**
 
 1. On connect, the broker sends one plaintext frame: `{"t":"challenge","v":1,"c":"<base64 16 random bytes>"}`.
-2. Every later frame in both directions is `base64( nonce(24 bytes) ‖ secretbox(utf8(json), nonce, key) )`, where `json` is an envelope `{ "seq": n, "msg": { "t": ..., ... } }`.
-3. The app's first sealed message is `hello` `{ t: "hello", c: <the challenge>, client: "fluorine-android/<version>" }`.
-4. The broker closes with code `4001` when a frame does not open, `hello.c` does not match, `hello` is missing after 10 s, or `seq` is not exactly the previous `seq + 1`. Each direction starts at `seq: 1` per connection. The challenge plus `seq` stops replays across and within connections.
-5. After `hello`, the broker sends `theme` then `sessions`.
+2. Every later frame in both directions is `base64( nonce(24 bytes) ‖ secretbox(utf8(json), nonce, key) )`, where `json` is an envelope `{ "seq": n, "msg": { "t": ..., ... } }`. The pairing key is not used directly to seal any frame.
+3. Both peers derive the hello key as `HMAC-SHA256(pairingKey, utf8("fluorine-v1/hello\0") ‖ utf8(c))`, using the base64 challenge string as received. The app sends `hello` `{ t: "hello", c: <the challenge>, client: "fluorine-android/<version>" }` with this key and a fresh secretbox nonce.
+4. Both peers derive the traffic keys as `HMAC-SHA256(helloKey, utf8(label) ‖ helloNonce)`, with `helloNonce` the first 24 decoded bytes of the hello frame. Use label `"fluorine-v1/app-to-broker\0"` for subsequent app frames and `"fluorine-v1/broker-to-app\0"` for all sealed broker frames. In all labels, `\0` is one NUL byte. The fresh nonce binds broker replies to this app's hello even if the plaintext challenge was replayed.
+5. The broker closes with code `4001` when a frame does not open, `hello.c` does not match, `hello` is missing after 10 s, or `seq` is not exactly the previous `seq + 1`. Each direction starts at `seq: 1` per connection. Connection-specific keys prevent replay across connections, and the sequence check prevents replay within a connection.
+6. After `hello`, the broker sends `theme` then `sessions`.
 
 Opening a frame authenticates it and checks the envelope has an integer `seq` and a `msg` field. The message remains untrusted until validated. The broker checks the sequence before validating the app message. Invalid messages are dropped with an `error` reply; the connection stays open.
 

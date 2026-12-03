@@ -123,7 +123,10 @@ export class Registry extends EventEmitter<RegistryEvents> {
       .sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
-  async requestHistory(sessionId: string): Promise<History> {
+  async requestHistory(
+    sessionId: string,
+    onSnapshot?: (history: History) => void,
+  ): Promise<History> {
     const match = this.#find(sessionId);
     if (!match) throw new Error("Unknown session");
     const [connection, { history }] = match;
@@ -133,7 +136,19 @@ export class Registry extends EventEmitter<RegistryEvents> {
         history.delete(requestId);
         reject(new Error("History request timed out"));
       }, 5_000);
-      history.set(requestId, { resolve, reject, timer });
+      history.set(requestId, {
+        resolve: (snapshot) => {
+          try {
+            // Deliver the snapshot before the next extension line can emit a live item.
+            onSnapshot?.(snapshot);
+            resolve(snapshot);
+          } catch (error) {
+            reject(error);
+          }
+        },
+        reject,
+        timer,
+      });
       connection({ t: "open", requestId });
     });
   }

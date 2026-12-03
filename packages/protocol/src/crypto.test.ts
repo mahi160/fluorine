@@ -1,8 +1,42 @@
 import { Buffer } from "node:buffer";
-import { type Envelope, newChallenge, newKey, open, seal } from "@fluorine/protocol";
+import {
+  type Envelope,
+  deriveHelloKey,
+  deriveTrafficKeys,
+  newChallenge,
+  newKey,
+  open,
+  seal,
+} from "@fluorine/protocol";
 import nacl from "tweetnacl";
 import { expect, test } from "vite-plus/test";
 import fixture from "../fixtures/crypto.json" with { type: "json" };
+import handshake from "../fixtures/handshake.json" with { type: "json" };
+
+test("derives the hello key and separate traffic keys from the shared vector", () => {
+  const helloKey = deriveHelloKey(Buffer.from(handshake.pairingKey, "base64"), handshake.challenge);
+  expect(Buffer.from(helloKey).toString("base64")).toBe(handshake.helloKey);
+  expect(open(helloKey, handshake.helloFrame)).toMatchObject({
+    seq: 1,
+    msg: { t: "hello", c: handshake.challenge },
+  });
+  const keys = deriveTrafficKeys(helloKey, handshake.helloFrame);
+  expect(Buffer.from(keys.appToBroker).toString("base64")).toBe(handshake.appToBroker);
+  expect(Buffer.from(keys.brokerToApp).toString("base64")).toBe(handshake.brokerToApp);
+});
+
+test("a fresh hello nonce rejects old broker replies even with the same challenge", () => {
+  const helloKey = deriveHelloKey(Buffer.from(handshake.pairingKey, "base64"), handshake.challenge);
+  const previous = deriveTrafficKeys(helloKey, handshake.helloFrame);
+  const reply = seal(previous.brokerToApp, { seq: 1, msg: { t: "sessions", sessions: [] } });
+  const newHello = seal(helloKey, {
+    seq: 1,
+    msg: { t: "hello", c: handshake.challenge, client: "fluorine-android/fixture" },
+  });
+  const current = deriveTrafficKeys(helloKey, newHello);
+  expect(open(current.brokerToApp, reply)).toBeNull();
+  expect(open(previous.appToBroker, reply)).toBeNull();
+});
 
 const envelope: Envelope = {
   seq: 1,

@@ -1,0 +1,196 @@
+import { Buffer } from "node:buffer";
+import { once } from "node:events";
+import {
+  type BrokerToApp,
+  type ChatItem,
+  type Question,
+  type Theme,
+  deriveHelloKey,
+  deriveTrafficKeys,
+  newChallenge,
+  open,
+  parseAppMessage,
+  seal,
+} from "@fluorine/protocol";
+import WebSocket, { WebSocketServer } from "ws";
+import type { Registry } from "./registry.ts";
+
+const theme: Theme = {
+  name: "default",
+  bg: "#16161d",
+  surface: "#1f1f28",
+  text: "#dcd7ba",
+  muted: "#727169",
+  accent: "#7e9cd8",
+  success: "#98bb6c",
+  warning: "#e6c384",
+  error: "#e82424",
+};
+
+type Peer = {
+  incomingKey: Uint8Array;
+  opened: Set<string>;
+  send: (message: BrokerToApp) => void;
+};
+
+export async function startAppServer({
+  port,
+  host,
+  getKey,
+  registry,
+  onReady,
+}: {
+  port: number;
+  host: string;
+  getKey: () => Uint8Array | null;
+  registry: Registry;
+  onReady?: (port: number) => void;
+}) {
+  const peers = new Set<Peer>();
+  const awaitingPong = new Set<WebSocket>();
+  const server = new WebSocketServer({ port, host, path: "/" });
+  server.on("connection", (socket) => {
+    console.info("app connected");
+    let helloTimer: ReturnType<typeof setTimeout> | undefined;
+    let peer: Peer | undefined;
+    socket.on("error", () => socket.terminate());
+    socket.on("pong", () => awaitingPong.delete(socket));
+    socket.once("close", () => {
+      console.info("app disconnected");
+      clearTimeout(helloTimer);
+      awaitingPong.delete(socket);
+      if (peer) peers.delete(peer);
+    });
+
+    const challenge = newChallenge();
+    socket.send(JSON.stringify({ t: "challenge", v: 1, c: challenge }));
+    const pairingKey = getKey();
+    const reject = () => socket.close(4001);
+    if (!pairingKey || pairingKey.length !== 32) {
+      reject();
+      return;
+    }
+
+    const helloKey = deriveHelloKey(pairingKey, challenge);
+    let lastIn = 0;
+    helloTimer = setTimeout(reject, 10_000);
+    socket.on("message", (data, binary) => {
+      if (socket.readyState !== WebSocket.OPEN) return;
+      if (binary || !Buffer.isBuffer(data)) {
+        reject();
+        return;
+      }
+      const frame = data.toString("utf8");
+      const envelope = open(peer?.incomingKey ?? helloKey, frame);
+      if (!envelope || envelope.seq !== lastIn + 1) {
+        reject();
+        return;
+      }
+      lastIn = envelope.seq;
+      const message = parseAppMessage(envelope.msg);
+      if (message) console.info("app message", message.t);
+      if (!peer) {
+        if (message?.t !== "hello" || message.c !== challenge) {
+          reject();
+          return;
+        }
+        clearTimeout(helloTimer);
+        const keys = deriveTrafficKeys(helloKey, frame);
+        let lastOut = 0;
+        const send = (msg: BrokerToApp) => {
+          if (socket.readyState === WebSocket.OPEN) {
+            socket.send(seal(keys.brokerToApp, { seq: ++lastOut, msg }));
+          }
+        };
+        peer = { incomingKey: keys.appToBroker, opened: new Set(), send };
+        peers.add(peer);
+        send({ t: "theme", theme });
+        send({ t: "sessions", sessions: registry.list() });
+        return;
+      }
+      const { opened, send } = peer;
+      const error = (message: string) => send({ t: "error", message });
+      if (!message || message.t === "hello") {
+        error("Invalid message");
+        return;
+      }
+
+      switch (message.t) {
+        case "open": {
+          const { sessionId } = message;
+          void registry
+            .requestHistory(sessionId, ({ items, questions }) => {
+              send({ t: "history", sessionId, items, questions });
+              opened.add(sessionId);
+            })
+            .catch(() => error("Could not open session"));
+          break;
+        }
+        case "prompt":
+          if (!registry.prompt(message.sessionId, message.text, message.deliverAs ?? "followUp")) {
+            error("Unknown session");
+          }
+          break;
+        case "abort":
+          if (!registry.abort(message.sessionId)) error("Unknown session");
+          break;
+        case "answer":
+          if (!registry.answer(message.sessionId, message.questionId, message.value)) {
+            error("Unknown session");
+          }
+          break;
+      }
+    });
+  });
+
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Expected a TCP listener");
+  const heartbeat = setInterval(() => {
+    for (const socket of server.clients) {
+      if (socket.readyState !== WebSocket.OPEN) continue;
+      if (awaitingPong.has(socket)) socket.terminate();
+      else {
+        awaitingPong.add(socket);
+        socket.ping();
+      }
+    }
+  }, 25_000);
+
+  function broadcast(message: BrokerToApp) {
+    for (const peer of peers) peer.send(message);
+  }
+  const sessions = () => broadcast({ t: "sessions", sessions: registry.list() });
+  const item = (sessionId: string, item: ChatItem) => {
+    for (const peer of peers) {
+      if (peer.opened.has(sessionId)) peer.send({ t: "item", sessionId, item });
+    }
+  };
+  const question = (sessionId: string, question: Question) =>
+    broadcast({ t: "question", sessionId, question });
+  const questionClosed = (sessionId: string, questionId: string) =>
+    broadcast({ t: "question_closed", sessionId, questionId });
+  registry.on("sessions", sessions);
+  registry.on("item", item);
+  registry.on("question", question);
+  registry.on("question_closed", questionClosed);
+  onReady?.(address.port);
+
+  return {
+    port: address.port,
+    closeAll(code: number) {
+      for (const socket of server.clients) socket.close(code);
+    },
+    close() {
+      clearInterval(heartbeat);
+      registry.off("sessions", sessions);
+      registry.off("item", item);
+      registry.off("question", question);
+      registry.off("question_closed", questionClosed);
+      for (const socket of server.clients) socket.terminate();
+      return new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      });
+    },
+  };
+}

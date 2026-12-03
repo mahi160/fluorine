@@ -8,11 +8,13 @@ catalogMode: prefer
 catalog:
   "@fluorine/protocol": workspace:*
   "@types/node": ^24
+  "@types/ws": 8.18.2
   tweetnacl: 1.0.3
   typescript: ^7.0.2
   valibot: 1.5.0
   vite: npm:@voidzero-dev/vite-plus-core@1.4.0
   vite-plus: 1.4.0
+  ws: 8.23.1
 overrides:
   vite@*: "catalog:"
 peerDependencyRules:

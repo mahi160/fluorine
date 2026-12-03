@@ -1,4 +1,5 @@
 import { Buffer } from "node:buffer";
+import { createHmac } from "node:crypto";
 import { TextDecoder } from "node:util";
 import nacl from "tweetnacl";
 import type { Envelope } from "./types.ts";
@@ -46,6 +47,23 @@ export function open(key: Uint8Array, frame: string): { seq: number; msg: unknow
   }
 
   return { seq: envelope.seq, msg: envelope.msg };
+}
+
+export function deriveHelloKey(pairingKey: Uint8Array, challenge: string): Uint8Array {
+  return createHmac("sha256", pairingKey)
+    .update("fluorine-v1/hello\0", "utf8")
+    .update(challenge, "utf8")
+    .digest();
+}
+
+export function deriveTrafficKeys(helloKey: Uint8Array, helloFrame: string) {
+  const nonce = Buffer.from(helloFrame, "base64").subarray(0, secretbox.nonceLength);
+  const derive = (label: string): Uint8Array =>
+    createHmac("sha256", helloKey).update(label, "utf8").update(nonce).digest();
+  return {
+    appToBroker: derive("fluorine-v1/app-to-broker\0"),
+    brokerToApp: derive("fluorine-v1/broker-to-app\0"),
+  };
 }
 
 export function newKey(): Uint8Array {

@@ -1,0 +1,8 @@
+{
+  "pairingKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+  "challenge": "AAECAwQFBgcICQoLDA0ODw==",
+  "helloFrame": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXaA5y+lH4oxe30DwCzPazJZdnFP13aaIPiI+hp7AT1NNndwKyWOrLKrcRgcNqohIPa91QysEM8t2IN/nrvDn7KIQ8vky4ws73+HqQWsV0SLIoEpu1BrNHpHbegZiJexnJCFoiYB+Rnuk5tmX9TwCEjg==",
+  "helloKey": "I8tSPo78nS5DUPVaWrYWAcarikUOiVWNTk1u7IqxPYA=",
+  "appToBroker": "S7k0xi8ja7Fk9qPQ+Amsvfbty2ayrOhcSqGmbzDv2KQ=",
+  "brokerToApp": "gC924j3xgsEBJF6H2epbyYMl8M29shL+IY/uvLlinXQ="
+}

@@ -27,7 +27,7 @@ Tickets in one group can run in parallel once their dependencies are done.
 - [x] [01 — Scaffold the monorepo and the Flutter app](01-scaffold.md) · S
 - [x] [02 — protocol: types, validators, crypto, fixtures](02-protocol.md) · M
 - [x] [03 — broker: extension socket and session registry](03-broker-registry.md) · M
-- [ ] [04 — broker: app WebSocket, handshake, routing, integration test](04-broker-app-server.md) · L
+- [x] [04 — broker: app WebSocket, handshake, routing, integration test](04-broker-app-server.md) · L
 - [ ] [05 — broker: pairing, key file, hosts, QR](05-broker-pairing.md) · S
 - [ ] [06 — broker: theme and notification decisions](06-broker-theme-notify.md) · M
 - [ ] [07 — broker: bundle and LaunchAgent install](07-broker-launchd.md) · S

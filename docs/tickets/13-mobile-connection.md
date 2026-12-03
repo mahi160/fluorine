@@ -25,7 +25,7 @@ While paired, a foreground service keeps one live, authenticated connection to t
    - if `targetSdk` is 37 or higher, check the Android docs on the `ACCESS_LOCAL_NETWORK` permission and add or request it as they say
 3. `lib/connection/task.dart`, a `TaskHandler` running in the service isolate:
    - Get the pairing payload: read it from `flutter_secure_storage` in the task isolate. If plugins don't work there, the UI sends it with `sendDataToTask` right after start and the task waits for it. Record which one worked in Notes.
-   - **Race:** for every host, `WebSocket.connect("ws://$host:${p}/")` (dart:io) with a 3 s timeout, read the `challenge`, send sealed `hello` with `seq 1`. The first host to get a sealed reply (`theme`) wins; close the others.
+   - **Race:** for every host, `WebSocket.connect("ws://$host:${p}/")` (dart:io) with a 3 s timeout, validate the `challenge`, derive that connection's hello key, and send sealed `hello` with `seq 1`. Derive both traffic keys from that hello frame. The first host to authenticate a sealed `theme` reply with its broker traffic key wins; close the others.
    - Track `seq` in both directions; on a mismatch or failed `open`, close and reconnect.
    - Backoff 1 s, 2 s, 5 s, then 10 s; reset after a successful handshake.
    - Forward each opened broker message to the UI as JSON via `sendDataToMain`. Accept `AppMessage` JSON from the UI via `onReceiveData` and send it sealed.

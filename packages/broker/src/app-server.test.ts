@@ -1,0 +1,288 @@
+import { Buffer } from "node:buffer";
+import { on, once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { connect } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import {
+  type AppToBroker,
+  type ExtToBroker,
+  deriveHelloKey,
+  deriveTrafficKeys,
+  newKey,
+  open,
+  seal,
+} from "@fluorine/protocol";
+import { expect, test, vi } from "vite-plus/test";
+import WebSocket from "ws";
+import { startAppServer } from "./app-server.ts";
+import { startExtServer } from "./ext-server.ts";
+import { resolvePaths } from "./paths.ts";
+import { Registry } from "./registry.ts";
+
+async function fixture(
+  run: (args: {
+    registry: Registry;
+    path: string;
+    url: string;
+    key: Uint8Array;
+    closeApps: () => void;
+  }) => Promise<void>,
+) {
+  const home = mkdtempSync(join(tmpdir(), "fluorine-"));
+  const paths = resolvePaths(home);
+  const registry = new Registry();
+  const key = newKey();
+  try {
+    const extensions = await startExtServer({ paths, registry });
+    try {
+      const app = await startAppServer({ registry, host: "127.0.0.1", port: 0, getKey: () => key });
+      try {
+        await run({
+          registry,
+          path: paths.socketPath,
+          url: `ws://127.0.0.1:${app.port}/`,
+          key,
+          closeApps: () => app.closeAll(4001),
+        });
+      } finally {
+        await app.close();
+      }
+    } finally {
+      await extensions.close();
+    }
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}
+
+async function extension(path: string, registry: Registry, sessionId: string) {
+  const socket = connect(path);
+  await once(socket, "connect");
+  const lines = on(createInterface({ input: socket }), "line", { close: ["close"] });
+  function send(...messages: ExtToBroker[]) {
+    socket.write(messages.map((message) => JSON.stringify(message) + "\n").join(""));
+  }
+  const registered = once(registry, "sessions");
+  send({
+    t: "register",
+    session: {
+      id: sessionId,
+      pid: 123,
+      cwd: "/example",
+      project: "example",
+      tmux: null,
+      model: null,
+    },
+  });
+  await registered;
+  return {
+    send,
+    async receive(): Promise<unknown> {
+      const next = await lines.next();
+      const line: unknown = next.value?.[0];
+      if (typeof line !== "string") throw new Error("Expected an extension message");
+      return JSON.parse(line);
+    },
+  };
+}
+
+async function phone(url: string, key: Uint8Array, autoPong = true) {
+  const socket = new WebSocket(url, { autoPong });
+  const messages = on(socket, "message", { close: ["close"] });
+  let incoming = 0;
+  let outgoing = 0;
+  async function nextFrame(): Promise<string> {
+    const next = await messages.next();
+    const raw: unknown = next.value?.[0];
+    if (!Buffer.isBuffer(raw) || next.value?.[1] !== false)
+      throw new Error("Expected a text frame");
+    return raw.toString("utf8");
+  }
+  let keys: ReturnType<typeof deriveTrafficKeys> | undefined;
+  const challenge: unknown = JSON.parse(await nextFrame());
+  if (
+    typeof challenge !== "object" ||
+    challenge === null ||
+    !("c" in challenge) ||
+    typeof challenge.c !== "string"
+  ) {
+    throw new Error("Expected a challenge");
+  }
+  expect(challenge).toMatchObject({ t: "challenge", v: 1 });
+  const challengeValue = challenge.c;
+  return {
+    socket,
+    hello(pairingKey = key, c = challengeValue) {
+      const helloKey = deriveHelloKey(pairingKey, challengeValue);
+      const msg: AppToBroker = { t: "hello", c, client: "fluorine-android/test" };
+      const frame = seal(helloKey, { seq: ++outgoing, msg });
+      keys = deriveTrafficKeys(helloKey, frame);
+      socket.send(frame);
+    },
+    send(msg: AppToBroker) {
+      if (!keys) throw new Error("Send hello before sending an app message");
+      const frame = seal(keys.appToBroker, { seq: ++outgoing, msg });
+      socket.send(frame);
+      return frame;
+    },
+    async receive() {
+      if (!keys) throw new Error("Send hello before reading a sealed message");
+      const envelope = open(keys.brokerToApp, await nextFrame());
+      expect(envelope?.seq).toBe(++incoming);
+      return envelope?.msg;
+    },
+  };
+}
+
+test("authenticates a phone and sends theme before the registered sessions", async () => {
+  await fixture(async ({ key, url, path, registry }) => {
+    await extension(path, registry, "one");
+    const app = await phone(url, key);
+    app.hello();
+    expect(await app.receive()).toMatchObject({ t: "theme" });
+    expect(await app.receive()).toMatchObject({ t: "sessions", sessions: [{ id: "one" }] });
+  });
+});
+
+test("closes connections with the wrong key or a replayed sequence", async () => {
+  await fixture(async ({ key, url }) => {
+    const wrongKey = key.slice();
+    wrongKey[0] ^= 1;
+    const rejected = await phone(url, key);
+    const unauthorizedClose = once(rejected.socket, "close");
+    rejected.hello(wrongKey);
+    expect((await unauthorizedClose)[0]).toBe(4001);
+
+    const mismatched = await phone(url, key);
+    const mismatchClose = once(mismatched.socket, "close");
+    mismatched.hello(key, "not the challenge");
+    expect((await mismatchClose)[0]).toBe(4001);
+
+    const app = await phone(url, key);
+    app.hello();
+    await app.receive();
+    await app.receive();
+    const frame = app.send({ t: "abort", sessionId: "unknown" });
+    expect(await app.receive()).toEqual({ t: "error", message: "Unknown session" });
+    const replayClose = once(app.socket, "close");
+    app.socket.send(frame);
+    expect((await replayClose)[0]).toBe(4001);
+
+    const next = await phone(url, key);
+    next.hello();
+    await next.receive();
+    await next.receive();
+    const oldConnectionClose = once(next.socket, "close");
+    next.socket.send(frame);
+    expect((await oldConnectionClose)[0]).toBe(4001);
+  });
+});
+
+test("routes commands and questions and keeps a connection alive after an invalid message", async () => {
+  await fixture(async ({ key, url, path, registry }) => {
+    const first = await extension(path, registry, "one");
+    const second = await extension(path, registry, "two");
+    const app = await phone(url, key);
+    const observer = await phone(url, key);
+    for (const client of [app, observer]) {
+      client.hello();
+      expect(await client.receive()).toMatchObject({ t: "theme" });
+      expect(await client.receive()).toMatchObject({ t: "sessions" });
+    }
+
+    app.send({ t: "prompt", sessionId: "two", text: "Try again" });
+    expect(await second.receive()).toEqual({
+      t: "prompt",
+      text: "Try again",
+      deliverAs: "followUp",
+    });
+
+    const question = { id: "q", kind: "confirm", title: "Continue?", answerable: true } as const;
+    first.send({ t: "question", question });
+    for (const client of [app, observer]) {
+      expect(await client.receive()).toMatchObject({ t: "sessions" });
+      expect(await client.receive()).toEqual({ t: "question", sessionId: "one", question });
+    }
+
+    app.send({ t: "answer", sessionId: "one", questionId: "q", value: true });
+    expect(await first.receive()).toEqual({ t: "answer", questionId: "q", value: true });
+
+    app.send({ t: "prompt", sessionId: "one", text: "x".repeat(20_001) });
+    expect(await app.receive()).toEqual({ t: "error", message: "Invalid message" });
+    app.send({ t: "abort", sessionId: "one" });
+    expect(await first.receive()).toEqual({ t: "abort" });
+
+    app.send({ t: "open", sessionId: "one" });
+    const request = await first.receive();
+    expect(request).toMatchObject({ t: "open" });
+    if (
+      typeof request !== "object" ||
+      request === null ||
+      !("requestId" in request) ||
+      typeof request.requestId !== "string"
+    ) {
+      throw new Error("Expected a history request ID");
+    }
+    const item = { id: "item", role: "assistant", text: "Ready", ts: 1 } as const;
+    first.send({ t: "history", requestId: request.requestId, items: [] }, { t: "item", item });
+    expect(await app.receive()).toEqual({
+      t: "history",
+      sessionId: "one",
+      items: [],
+      questions: [question],
+    });
+    expect(await app.receive()).toMatchObject({ t: "sessions" });
+    expect(await app.receive()).toEqual({ t: "item", sessionId: "one", item });
+    expect(await observer.receive()).toMatchObject({ t: "sessions" });
+
+    first.send({ t: "question_closed", questionId: "q" });
+    for (const client of [app, observer]) {
+      expect(await client.receive()).toMatchObject({ t: "sessions" });
+      expect(await client.receive()).toEqual({
+        t: "question_closed",
+        sessionId: "one",
+        questionId: "q",
+      });
+    }
+  });
+});
+
+test("times out missing hello and terminates a client that misses a pong", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+  try {
+    await fixture(async ({ key, url }) => {
+      const missing = await phone(url, key);
+      const timedOut = once(missing.socket, "close");
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect((await timedOut)[0]).toBe(4001);
+
+      const app = await phone(url, key, false);
+      app.hello();
+      await app.receive();
+      await app.receive();
+      const ping = once(app.socket, "ping");
+      await vi.advanceTimersByTimeAsync(15_000);
+      await ping;
+      const unresponsive = once(app.socket, "close");
+      await vi.advanceTimersByTimeAsync(25_000);
+      expect((await unresponsive)[0]).toBe(1006);
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("closes authenticated and pending clients when asked to close all", async () => {
+  await fixture(async ({ key, url, closeApps }) => {
+    const app = await phone(url, key);
+    app.hello();
+    await app.receive();
+    await app.receive();
+    const pending = await phone(url, key);
+    const closed = [app, pending].map(({ socket }) => once(socket, "close"));
+    closeApps();
+    expect((await Promise.all(closed)).map(([code]) => code)).toEqual([4001, 4001]);
+  });
+});
