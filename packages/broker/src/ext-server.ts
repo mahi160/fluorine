@@ -1,0 +1,78 @@
+import { once } from "node:events";
+import { lstatSync, mkdirSync, unlinkSync } from "node:fs";
+import { connect, createServer, type Socket } from "node:net";
+import { createInterface } from "node:readline";
+import type { BrokerToExt } from "@fluorine/protocol";
+import { parseExtensionLine } from "./ext-messages.ts";
+import { resolvePaths } from "./paths.ts";
+import type { Registry } from "./registry.ts";
+
+async function removeStaleSocket(path: string) {
+  const existing = lstatSync(path, { throwIfNoEntry: false });
+  if (!existing) return;
+  if (!existing.isSocket()) throw new Error("Broker socket path is not a socket");
+
+  const probe = connect(path);
+  try {
+    await once(probe, "connect");
+    throw new Error("Broker socket is already listening");
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "ECONNREFUSED")) throw error;
+  } finally {
+    probe.destroy();
+  }
+
+  const current = lstatSync(path, { throwIfNoEntry: false });
+  if (current?.isSocket() && current.ino === existing.ino) unlinkSync(path);
+}
+
+function send(socket: Socket, message: BrokerToExt) {
+  if (!socket.destroyed) socket.write(JSON.stringify(message) + "\n");
+}
+
+export async function startExtServer({
+  registry,
+  paths = resolvePaths(),
+}: {
+  registry: Registry;
+  paths?: ReturnType<typeof resolvePaths>;
+}) {
+  mkdirSync(paths.stateDir, { recursive: true, mode: 0o700 });
+  const state = lstatSync(paths.stateDir);
+  if (!state.isDirectory() || (state.mode & 0o777) !== 0o700) {
+    throw new Error("The broker state directory must be a directory with mode 0700");
+  }
+  await removeStaleSocket(paths.socketPath);
+
+  const sockets = new Set<Socket>();
+  const server = createServer((socket) => {
+    sockets.add(socket);
+    const connection = (message: BrokerToExt) => send(socket, message);
+    const lines = createInterface({ input: socket, crlfDelay: Infinity });
+    socket.on("error", () => socket.destroy());
+    lines.on("error", () => socket.destroy());
+    socket.once("close", () => {
+      lines.close();
+      sockets.delete(socket);
+      registry.disconnect(connection);
+    });
+    lines.on("line", (line) => {
+      const message = parseExtensionLine(line);
+      if (!message) return;
+      console.info("extension message", message.t);
+      registry.receive(connection, message);
+    });
+  });
+
+  const listening = once(server, "listening");
+  server.listen(paths.socketPath);
+  await listening;
+  return {
+    close() {
+      for (const socket of sockets) socket.destroy();
+      return new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      });
+    },
+  };
+}

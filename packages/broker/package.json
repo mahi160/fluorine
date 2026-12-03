@@ -7,6 +7,10 @@
     "test": "vp test",
     "check": "vp check"
   },
+  "dependencies": {
+    "@fluorine/protocol": "catalog:",
+    "valibot": "catalog:"
+  },
   "devDependencies": {
     "@types/node": "catalog:",
     "typescript": "catalog:",

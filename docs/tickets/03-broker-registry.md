@@ -1,6 +1,6 @@
 # 03 — broker: extension socket and session registry
 
-- **Status:** open
+- **Status:** done
 - **Size:** M
 - **Depends on:** 02
 
@@ -32,5 +32,5 @@ The broker accepts pi extensions on the Unix socket, keeps a registry of session
 
 ## Done when
 
-- [ ] `vp check` and `vp test` pass.
-- [ ] The socket directory is created with mode `0700` (asserted in the test).
+- [x] `vp check` and `vp test` pass.
+- [x] The socket directory is created with mode `0700` (asserted in the test).

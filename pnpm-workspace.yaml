@@ -6,6 +6,7 @@ packages:
 catalogMode: prefer
 
 catalog:
+  "@fluorine/protocol": workspace:*
   "@types/node": ^24
   tweetnacl: 1.0.3
   typescript: ^7.0.2

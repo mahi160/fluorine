@@ -183,6 +183,9 @@ settings:
 
 catalogs:
   default:
+    '@fluorine/protocol':
+      specifier: workspace:*
+      version: workspace:*
     '@types/node':
       specifier: ^24
       version: 24.19.4
@@ -211,6 +214,13 @@ importers:
         version: 1.4.0(@types/node@24.19.4)(@vitest/ui@5.0.5)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.0)
 
   packages/broker:
+    dependencies:
+      '@fluorine/protocol':
+        specifier: 'catalog:'
+        version: link:../protocol
+      valibot:
+        specifier: 'catalog:'
+        version: 1.5.0(typescript@7.0.2)
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
