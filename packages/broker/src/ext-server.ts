@@ -1,10 +1,10 @@
 import { once } from "node:events";
-import { lstatSync, mkdirSync, unlinkSync } from "node:fs";
+import { lstatSync, unlinkSync } from "node:fs";
 import { connect, createServer, type Socket } from "node:net";
 import { createInterface } from "node:readline";
 import type { BrokerToExt } from "@fluorine/protocol";
 import { parseExtensionLine } from "./ext-messages.ts";
-import { resolvePaths } from "./paths.ts";
+import { ensurePrivateStateDir, resolvePaths } from "./paths.ts";
 import type { Registry } from "./registry.ts";
 
 async function removeStaleSocket(path: string) {
@@ -39,11 +39,7 @@ export async function startExtServer({
   paths?: ReturnType<typeof resolvePaths>;
   onPair?: (requestId: string) => Promise<Extract<BrokerToExt, { t: "pair_result" }>>;
 }) {
-  mkdirSync(paths.stateDir, { recursive: true, mode: 0o700 });
-  const state = lstatSync(paths.stateDir);
-  if (!state.isDirectory() || (state.mode & 0o777) !== 0o700) {
-    throw new Error("The broker state directory must be a directory with mode 0700");
-  }
+  ensurePrivateStateDir(paths.stateDir);
   await removeStaleSocket(paths.socketPath);
 
   const sockets = new Set<Socket>();

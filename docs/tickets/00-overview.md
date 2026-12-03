@@ -30,7 +30,7 @@ Tickets in one group can run in parallel once their dependencies are done.
 - [x] [04 — broker: app WebSocket, handshake, routing, integration test](04-broker-app-server.md) · L
 - [x] [05 — broker: pairing, key file, hosts, QR](05-broker-pairing.md) · S
 - [x] [06 — broker: theme and notification decisions](06-broker-theme-notify.md) · M
-- [ ] [07 — broker: bundle and LaunchAgent install](07-broker-launchd.md) · S
+- [x] [07 — broker: bundle and LaunchAgent install](07-broker-launchd.md) · S
 - [ ] [08 — extension: register, status, chat items, history, prompt, abort](08-extension-core.md) · L
 - [ ] [09 — extension: answer dialogs from the phone](09-extension-questions.md) · L
 - [ ] [10 — extension: /fluorine pair](10-extension-pair.md) · S

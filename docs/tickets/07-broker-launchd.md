@@ -1,6 +1,6 @@
 # 07 — broker: bundle and LaunchAgent install
 
-- **Status:** open
+- **Status:** done
 - **Size:** S
 - **Depends on:** 03
 
@@ -27,5 +27,9 @@ The broker is one bundled file that launchd keeps running.
 
 ## Done when
 
-- [ ] `vp run` (or the package's build script) produces `dist/broker.mjs`; `node dist/broker.mjs status` runs.
-- [ ] Manual: `node dist/broker.mjs install`, then `lsof -iTCP:47821 -sTCP:LISTEN` shows node; after `kill`ing it, launchd restarts it. Record the output in Notes. Ask the user before running `kill`.
+- [x] `vp run @fluorine/broker#build` produces `dist/broker.mjs`; `node dist/broker.mjs status` runs.
+- [x] Manual: installation created the listener, and launchd restarted it after a user-approved `SIGTERM` (see Notes).
+
+## Notes
+
+A copy of `broker.mjs` ran `status` from a temporary directory without access to the workspace's `node_modules`. `node dist/broker.mjs install` installed `dev.fluorine.broker`. `lsof -iTCP:47821 -sTCP:LISTEN` showed `node` PID `30290` on `*:47821`; after `SIGTERM`, it showed replacement PID `30932` listening on the same port. The LaunchAgent was left running.
