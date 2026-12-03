@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { BrokerToExt, ExtToBroker } from "@fluorine/protocol";
 
-type Action = Extract<BrokerToExt, { t: "open" | "prompt" | "abort" }>;
+type Action = Extract<BrokerToExt, { t: "open" | "prompt" | "abort" | "answer" }>;
 
 function parseAction(line: string): Action | null {
   let value: unknown;
@@ -32,6 +32,18 @@ function parseAction(line: string): Action | null {
       break;
     case "abort":
       return { t: "abort" };
+    case "answer":
+      if (
+        "questionId" in value &&
+        typeof value.questionId === "string" &&
+        "value" in value &&
+        (value.value === null ||
+          typeof value.value === "boolean" ||
+          typeof value.value === "string")
+      ) {
+        return { t: "answer", questionId: value.questionId, value: value.value };
+      }
+      break;
   }
   return null;
 }

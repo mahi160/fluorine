@@ -15,11 +15,16 @@ import {
   toolEndToItem,
   toolStartToItem,
 } from "./map.ts";
+import { Questions } from "./questions.ts";
 
 const fluorine: ExtensionFactory = (pi) => {
   if (process.env.PI_CHILD) return;
 
   const link = createLink();
+  const questions = new Questions((message) => {
+    link.send(message);
+    sendStatus();
+  });
   const activeMessages = new Map<"assistant" | "user", { id: string; lastSent: number }>();
   const activeTools = new Map<string, ChatItem>();
   let current: ExtensionContext | undefined;
@@ -37,7 +42,7 @@ const fluorine: ExtensionFactory = (pi) => {
   }
 
   function sendStatus() {
-    link.send({ t: "status", status: waiting ? "waiting" : status });
+    link.send({ t: "status", status: waiting || questions.hasPending ? "waiting" : status });
   }
 
   function register() {
@@ -85,6 +90,9 @@ const fluorine: ExtensionFactory = (pi) => {
       case "abort":
         current.abort();
         break;
+      case "answer":
+        questions.answer(message.questionId, message.value);
+        break;
     }
   });
 
@@ -114,13 +122,19 @@ const fluorine: ExtensionFactory = (pi) => {
     restoreNotify = () => {
       if (ui.notify === notify) ui.notify = original;
     };
-    link.start(register);
+    questions.install(ui);
+    if (questions.problem) ui.notify(questions.problem, "warning");
+    link.start(() => {
+      register();
+      for (const question of questions.list()) link.send({ t: "question", question });
+    });
   });
 
   pi.on("session_shutdown", () => {
     current = undefined;
     restoreNotify?.();
     link.close();
+    questions.clear();
   });
 
   pi.on("model_select", (_, ctx) => {

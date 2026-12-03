@@ -1,12 +1,12 @@
 # 09 — extension: answer dialogs from the phone
 
-- **Status:** open
+- **Status:** done
 - **Size:** L
 - **Depends on:** 08
 
 ## Goal
 
-When any extension in this pi process calls `ctx.ui.select`, `confirm` or `input`, the phone sees the question and can answer it. The terminal dialog still works, and the first answer wins.
+When an extension calls `ctx.ui.select`, `confirm` or `input` on the session's shared UI, the phone sees the question and can answer it. Dialogs using a separate shortcut-handler UI remain terminal-only. The terminal dialog still works, and the first answer wins.
 
 ## Read first
 
@@ -22,7 +22,7 @@ When any extension in this pi process calls `ctx.ui.select`, `confirm` or `input
    - Cancel from the phone (`value: null`) resolves like Escape: `undefined` for select/input, `false` for confirm.
    - `editor` / `custom` → a `view` question (`answerable: false`) for as long as the original runs.
    - `answer(questionId, value)` is called from the broker link.
-   - Keep `notify` unwrapped in v1.
+   - The dialog wrapper does not wrap `notify`; the existing chat notice mapping from ticket 08 is unchanged.
 2. Call `install(ctx.ui)` on `session_start`, and on each `session_start` after a session switch. When `problem` is set, show it once with `ctx.ui.notify(…, "warning")`.
 3. Unit test with a fake ui object whose `select` returns a promise that only settles when its signal aborts or a test calls `resolveTerminal(v)`:
    - a phone answer → the caller gets the phone value, the fake saw its signal aborted, and one `question_closed` was sent
@@ -31,5 +31,11 @@ When any extension in this pi process calls `ctx.ui.select`, `confirm` or `input
 
 ## Done when
 
-- [ ] `vp check` and `vp test` pass, including all three cases.
-- [ ] Manual: in pi, trigger a `confirm` (for example a pi-permissions prompt by writing outside the project), answer it with a test client or the app, and the terminal dialog closes. Record it in Notes.
+- [x] `vp check` and `vp test` pass, including all three cases.
+- [x] Manual: a test client answered a real Pi `confirm` and the terminal dialog closed (see Notes).
+
+## Notes
+
+In a temporary home, a Pi command opened a harmless confirmation in tmux. An authenticated WebSocket test client saw the question and sent `true`. The broker emitted `question_closed`, the Pi caller received `true`, and tmux no longer displayed the dialog.
+
+Pi 1.7.0's `setupExtensionShortcuts()` gives each shortcut callback a separate `ctx.ui`. Shortcut dialogs remain terminal-only in v1; the design records this limitation.
