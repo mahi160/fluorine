@@ -1,6 +1,6 @@
 # 05 — broker: pairing, key file, hosts, QR
 
-- **Status:** open
+- **Status:** done
 - **Size:** S
 - **Depends on:** 03 (04 for `closeAll`; when 04 isn't done yet, leave a `TODO(04)` call site)
 
@@ -29,5 +29,5 @@ Handle `pair` from an extension: a fresh key, the host list, and a terminal QR.
 
 ## Done when
 
-- [ ] `vp check` and `vp test` pass.
-- [ ] Running `pair` twice changes the key, and an app connected with the old key is closed (assert it in the 04 test file once 04 exists).
+- [x] `vp check` and `vp test` pass.
+- [x] Running `pair` twice changes the key, and an app connected with the old key is closed (asserted in `app-server.test.ts`).

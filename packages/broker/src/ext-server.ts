@@ -33,9 +33,11 @@ function send(socket: Socket, message: BrokerToExt) {
 export async function startExtServer({
   registry,
   paths = resolvePaths(),
+  onPair,
 }: {
   registry: Registry;
   paths?: ReturnType<typeof resolvePaths>;
+  onPair?: (requestId: string) => Promise<Extract<BrokerToExt, { t: "pair_result" }>>;
 }) {
   mkdirSync(paths.stateDir, { recursive: true, mode: 0o700 });
   const state = lstatSync(paths.stateDir);
@@ -60,7 +62,15 @@ export async function startExtServer({
       const message = parseExtensionLine(line);
       if (!message) return;
       console.info("extension message", message.t);
-      registry.receive(connection, message);
+      if (message.t === "pair" && onPair) {
+        void onPair(message.requestId)
+          .then(connection)
+          .catch(() => {
+            console.error("extension pair failed");
+          });
+      } else {
+        registry.receive(connection, message);
+      }
     });
   });
 

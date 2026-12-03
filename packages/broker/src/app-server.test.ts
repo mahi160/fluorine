@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 import { on, once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,14 +10,15 @@ import {
   type ExtToBroker,
   deriveHelloKey,
   deriveTrafficKeys,
-  newKey,
   open,
+  parsePairingPayload,
   seal,
 } from "@fluorine/protocol";
 import { expect, test, vi } from "vite-plus/test";
 import WebSocket from "ws";
 import { startAppServer } from "./app-server.ts";
 import { startExtServer } from "./ext-server.ts";
+import { createPairing } from "./pairing.ts";
 import { resolvePaths } from "./paths.ts";
 import { Registry } from "./registry.ts";
 
@@ -28,16 +29,36 @@ async function fixture(
     url: string;
     key: Uint8Array;
     closeApps: () => void;
+    configDir: string;
   }) => Promise<void>,
 ) {
   const home = mkdtempSync(join(tmpdir(), "fluorine-"));
   const paths = resolvePaths(home);
   const registry = new Registry();
-  const key = newKey();
   try {
-    const extensions = await startExtServer({ paths, registry });
+    const pairing = createPairing({
+      paths,
+      run: async (command) => {
+        if (command === "tailscale") throw Object.assign(new Error(), { code: "ENOENT" });
+        if (command === "/Applications/Tailscale.app/Contents/MacOS/Tailscale") {
+          return JSON.stringify({ Self: { DNSName: "fluorine.tailnet.test." } });
+        }
+        return "fluorine\n";
+      },
+    });
+    const key = pairing.rotateKey();
+    const app = await startAppServer({
+      registry,
+      host: "127.0.0.1",
+      port: 0,
+      getKey: pairing.loadKey,
+    });
     try {
-      const app = await startAppServer({ registry, host: "127.0.0.1", port: 0, getKey: () => key });
+      const extensions = await startExtServer({
+        paths,
+        registry,
+        onPair: (id) => pairing.handlePair(id, () => app.closeAll(4001)),
+      });
       try {
         await run({
           registry,
@@ -45,12 +66,13 @@ async function fixture(
           url: `ws://127.0.0.1:${app.port}/`,
           key,
           closeApps: () => app.closeAll(4001),
+          configDir: paths.configDir,
         });
       } finally {
-        await app.close();
+        await extensions.close();
       }
     } finally {
-      await extensions.close();
+      await app.close();
     }
   } finally {
     rmSync(home, { recursive: true, force: true });
@@ -284,5 +306,49 @@ test("closes authenticated and pending clients when asked to close all", async (
     const closed = [app, pending].map(({ socket }) => once(socket, "close"));
     closeApps();
     expect((await Promise.all(closed)).map(([code]) => code)).toEqual([4001, 4001]);
+  });
+});
+
+test("re-pairing replaces the private key and disconnects clients using it", async () => {
+  await fixture(async ({ url, path, registry, configDir }) => {
+    const ext = await extension(path, registry, "one");
+    async function pair(requestId: string) {
+      ext.send({ t: "pair", requestId });
+      const message = await ext.receive();
+      if (typeof message !== "object" || message === null || !("payload" in message)) {
+        throw new Error("Expected a pairing result");
+      }
+      expect("t" in message && message.t === "pair_result").toBe(true);
+      expect("requestId" in message && message.requestId === requestId).toBe(true);
+      expect("qr" in message && typeof message.qr === "string" && /\S/.test(message.qr)).toBe(true);
+      const payload = parsePairingPayload(message.payload);
+      if (!payload) throw new Error("Expected a valid pairing payload");
+      expect(payload.h[0]).toBe("fluorine.tailnet.test");
+      expect(payload.h.at(-1)).toBe("fluorine.local");
+      const key = Buffer.from(payload.k, "base64");
+      expect(key.length).toBe(32);
+      return key;
+    }
+
+    const original = await pair("first");
+    expect(statSync(configDir).mode & 0o777).toBe(0o700);
+    expect(statSync(join(configDir, "pairing.json")).mode & 0o777).toBe(0o600);
+    const app = await phone(url, original);
+    app.hello();
+    expect(await app.receive()).toMatchObject({ t: "theme" });
+    await app.receive();
+
+    const disconnected = once(app.socket, "close");
+    const replacement = await pair("second");
+    expect(replacement.equals(original)).toBe(false);
+    expect((await disconnected)[0]).toBe(4001);
+
+    const revoked = await phone(url, original);
+    const rejected = once(revoked.socket, "close");
+    revoked.hello();
+    expect((await rejected)[0]).toBe(4001);
+    const newApp = await phone(url, replacement);
+    newApp.hello();
+    expect(await newApp.receive()).toMatchObject({ t: "theme" });
   });
 });
