@@ -1,6 +1,6 @@
 # 06 — broker: theme and notification decisions
 
-- **Status:** open
+- **Status:** done
 - **Size:** M
 - **Depends on:** 03 (04 to send to the app)
 
@@ -22,7 +22,7 @@ The broker sends the current theme and decides when the phone should notify.
    - The app server sends `theme` after `hello` and to every connection on change.
 2. `src/idle.ts`: `macIdleMs(): Promise<number | null>` runs `ioreg -c IOHIDSystem`, takes the first `"HIDIdleTime" = <n>` and returns `n / 1e6`. Any failure → `null`.
 3. `src/notifier.ts`: subscribes to registry `settled` and `question`.
-   - `settled` with `durationMs >= 3000` → `notify` with kind = outcome; titles `π ✓` / `π ✗` / `π ■`; body `<tmux label ?? project> · <preview>` clipped to 100.
+   - `settled` with `durationMs >= 3000` → `notify` with kind = outcome; titles `π ✓` / `π ✗` / `π ■`; body `<tmux label ?? project> · <preview>`, with the preview clipped to 100 characters.
    - `question` when the session had no other pending question → `notify` kind `waiting`, title `π ?`, body `<label> · <question.title>`, plus `question`.
    - Send only if `idle === null || idle >= 120000`. The idle reader is injected, for tests.
    - `notify` goes to every app connection.
@@ -30,5 +30,9 @@ The broker sends the current theme and decides when the phone should notify.
 
 ## Done when
 
-- [ ] `vp check` and `vp test` pass.
-- [ ] Running `theme` in a terminal changes what a connected test client receives (manual check; write the result in the ticket's Notes).
+- [x] `vp check` and `vp test` pass.
+- [x] Running `theme` in a terminal changes what a connected test client receives (see Notes).
+
+## Notes
+
+Ran the installed `theme` command with `--no-reload` in a temporary home and an isolated dotfiles tree. A connected test client received `everforest` at handshake and `kanagawa-wave` after the switch. The real `ioreg` idle read also succeeded.

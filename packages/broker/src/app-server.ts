@@ -15,18 +15,6 @@ import {
 import WebSocket, { WebSocketServer } from "ws";
 import type { Registry } from "./registry.ts";
 
-const theme: Theme = {
-  name: "default",
-  bg: "#16161d",
-  surface: "#1f1f28",
-  text: "#dcd7ba",
-  muted: "#727169",
-  accent: "#7e9cd8",
-  success: "#98bb6c",
-  warning: "#e6c384",
-  error: "#e82424",
-};
-
 type Peer = {
   incomingKey: Uint8Array;
   opened: Set<string>;
@@ -37,12 +25,14 @@ export async function startAppServer({
   port,
   host,
   getKey,
+  getTheme,
   registry,
   onReady,
 }: {
   port: number;
   host: string;
   getKey: () => Uint8Array | null;
+  getTheme: () => Theme;
   registry: Registry;
   onReady?: (port: number) => void;
 }) {
@@ -104,7 +94,7 @@ export async function startAppServer({
         };
         peer = { incomingKey: keys.appToBroker, opened: new Set(), send };
         peers.add(peer);
-        send({ t: "theme", theme });
+        send({ t: "theme", theme: getTheme() });
         send({ t: "sessions", sessions: registry.list() });
         return;
       }
@@ -178,6 +168,7 @@ export async function startAppServer({
 
   return {
     port: address.port,
+    broadcast,
     closeAll(code: number) {
       for (const socket of server.clients) socket.close(code);
     },

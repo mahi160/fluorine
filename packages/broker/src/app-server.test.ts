@@ -21,6 +21,7 @@ import { startExtServer } from "./ext-server.ts";
 import { createPairing } from "./pairing.ts";
 import { resolvePaths } from "./paths.ts";
 import { Registry } from "./registry.ts";
+import { createThemeSource } from "./theme.ts";
 
 async function fixture(
   run: (args: {
@@ -52,6 +53,7 @@ async function fixture(
       host: "127.0.0.1",
       port: 0,
       getKey: pairing.loadKey,
+      getTheme: createThemeSource(home).readTheme,
     });
     try {
       const extensions = await startExtServer({

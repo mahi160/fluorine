@@ -185,7 +185,7 @@ Broker → app:
 The broker decides; the app only displays. It sends `notify` when:
 
 - `settled` arrives with `durationMs >= 3000`. Kind = outcome. Title = `π ✓` / `π ✗` / `π ■`. Body = `<tmux label or project> · <preview>`.
-- `question` arrives while that session had no pending question. Kind = `waiting`, title `π ?`, body `<label> · <question.title>`, plus the question.
+- `question` arrives while that session had no pending question. The registry includes that pre-update state in its `question` event. Kind = `waiting`, title `π ?`, body `<label> · <question.title>`, plus the question.
 
 …and only when the Mac is idle: HID idle time ≥ 120 000 ms, read from `ioreg -c IOHIDSystem` (`HIDIdleTime`, nanoseconds). When the read fails, treat the Mac as idle (notify).
 

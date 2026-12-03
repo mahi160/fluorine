@@ -65,7 +65,7 @@ test("tracks sessions on separate sockets and routes history to the current sess
       const question = { id: "q", kind: "confirm", title: "Continue?", answerable: true } as const;
       const questionEvent = once(registry, "question");
       write(first, { t: "question", question });
-      expect(await questionEvent).toEqual(["one", question]);
+      expect(await questionEvent).toEqual(["one", question, true]);
 
       changed = once(registry, "sessions");
       write(first, { t: "register", session: { ...session, model: "provider/model" } });

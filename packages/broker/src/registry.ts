@@ -27,7 +27,7 @@ type Settled = Extract<ExtToBroker, { t: "settled" }>;
 type RegistryEvents = {
   sessions: [sessionId: string];
   item: [sessionId: string, item: ChatItem];
-  question: [sessionId: string, question: Question];
+  question: [sessionId: string, question: Question, firstPending: boolean];
   question_closed: [sessionId: string, questionId: string];
   settled: [sessionId: string, message: Settled];
 };
@@ -57,6 +57,7 @@ export class Registry extends EventEmitter<RegistryEvents> {
     if (!entry) return;
 
     const { summary, items, questions, history } = entry;
+    const firstPending = questions.size === 0;
     switch (message.t) {
       case "status":
         summary.status = message.status;
@@ -103,7 +104,7 @@ export class Registry extends EventEmitter<RegistryEvents> {
     summary.updatedAt = Date.now();
     this.emit("sessions", summary.id);
     if (message.t === "item") this.emit("item", summary.id, message.item);
-    if (message.t === "question") this.emit("question", summary.id, message.question);
+    if (message.t === "question") this.emit("question", summary.id, message.question, firstPending);
     if (message.t === "question_closed")
       this.emit("question_closed", summary.id, message.questionId);
     if (message.t === "settled") this.emit("settled", summary.id, message);
@@ -121,6 +122,10 @@ export class Registry extends EventEmitter<RegistryEvents> {
     return [...this.#entries.values()]
       .map(({ summary }) => ({ ...summary }))
       .sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  hasQuestion(sessionId: string, questionId: string): boolean {
+    return this.#find(sessionId)?.[1].questions.has(questionId) ?? false;
   }
 
   async requestHistory(
