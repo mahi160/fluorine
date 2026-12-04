@@ -1,6 +1,6 @@
 # 15 — mobile: theme and app shell
 
-- **Status:** open
+- **Status:** done
 - **Size:** S
 - **Depends on:** 13
 
@@ -22,5 +22,8 @@ The app is themed from the Mac's current `theme` (Kanagawa / Gruvbox / Everfores
 
 ## Done when
 
-- [ ] `flutter analyze` passes.
-- [ ] Manual: running `theme` on the Mac changes the app's colours within a few seconds while connected.
+- [x] `flutter analyze`, `flutter test`, and `flutter build apk --debug` pass.
+
+## Notes
+
+The color mapping is covered by a unit test. The connected phone theme check is on ticket 19’s checklist.

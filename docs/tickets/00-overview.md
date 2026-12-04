@@ -38,7 +38,7 @@ Tickets in one group can run in parallel once their dependencies are done.
 - [x] [12 — mobile: protocol models and crypto](12-mobile-protocol.md) · M
 - [x] [13 — mobile: connection service in a foreground task](13-mobile-connection.md) · L
 - [x] [14 — mobile: pairing screen](14-mobile-pairing.md) · S
-- [ ] [15 — mobile: theme and app shell](15-mobile-theme-shell.md) · S
+- [x] [15 — mobile: theme and app shell](15-mobile-theme-shell.md) · S
 - [ ] [16 — mobile: sessions screen](16-mobile-sessions.md) · M
 - [ ] [17 — mobile: chat screen](17-mobile-chat.md) · L
 - [ ] [18 — mobile: notifications with actions](18-mobile-notifications.md) · M

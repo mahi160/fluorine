@@ -6,7 +6,7 @@ class SessionsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Fluorine')),
+    appBar: AppBar(title: const Text('fluorine')),
     body: const Center(child: Text('Waiting for pi sessions…')),
   );
 }

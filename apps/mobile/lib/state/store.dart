@@ -17,11 +17,11 @@ class FluorineStore extends ChangeNotifier {
   List<SessionSummary> _sessions = const [];
   final _items = <String, Map<String, ChatItem>>{};
   final _questions = <String, Map<String, Question>>{};
-  FluorineTheme? _theme;
+  final themeChanges = ValueNotifier<FluorineTheme?>(null);
 
   BrokerStatus get connection => _connection;
   List<SessionSummary> get sessions => _sessions;
-  FluorineTheme? get theme => _theme;
+  FluorineTheme? get theme => themeChanges.value;
 
   Map<String, List<ChatItem>> get itemsBySession => Map.unmodifiable({
     for (final entry in _items.entries)
@@ -73,7 +73,7 @@ class FluorineStore extends ChangeNotifier {
       case QuestionClosedMessage(:final sessionId, :final questionId):
         _questions[sessionId]?.remove(questionId);
       case ThemeMessage(:final theme):
-        _theme = theme;
+        themeChanges.value = theme;
       case ChallengeMessage() || ErrorMessage() || NotifyMessage():
         return;
     }
@@ -96,6 +96,7 @@ class FluorineStore extends ChangeNotifier {
   @override
   void dispose() {
     FlutterForegroundTask.removeTaskDataCallback(_receive);
+    themeChanges.dispose();
     super.dispose();
   }
 }
