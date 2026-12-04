@@ -1,6 +1,6 @@
 # 19 — End-to-end check and release APK
 
-- **Status:** open
+- **Status:** blocked
 - **Size:** M
 - **Depends on:** all others
 
@@ -21,7 +21,7 @@ A signed release APK on the phone, with v1 checked end to end.
 
 ## Checklist
 
-- [ ] Broker runs under launchd (`fluorine-broker status`)
+- [x] Broker runs under launchd (`fluorine-broker status`)
 - [ ] An unrelated QR shows `Not a fluorine code`; scanning stays active.
 - [ ] `/fluorine pair` → scan → connected over LAN
 - [ ] Wi-Fi off, Tailscale on → reconnects through Tailscale
@@ -42,3 +42,9 @@ A signed release APK on the phone, with v1 checked end to end.
 
 - [ ] Every checklist line passes, or has a follow-up ticket filed in `docs/tickets/`.
 - [ ] `00-overview.md` is ticked through.
+
+## Notes
+
+- Pass: launchd reports the broker running, the extension socket exists, and port `47821` is listening. The pairing file is absent; pairing has not been exercised on this device setup.
+- Pass: the debug APK builds without signing credentials. `:app:validateSigningRelease` rejects missing credentials (`Keystore file not set for signing config release`) instead of using the debug key.
+- Blocked: `adb devices` lists no device, and ignored `apps/mobile/android/key.properties` is absent. A signed APK and all unchecked phone steps remain unverified. Follow Flutter’s [signing instructions](https://docs.flutter.dev/deployment/android#sign-the-app) to create the keystore outside the repository and configure the local properties file.
