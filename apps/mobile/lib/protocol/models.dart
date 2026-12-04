@@ -1,0 +1,366 @@
+import 'json.dart';
+
+enum SessionStatus { idle, working, waiting, error }
+
+enum ChatRole { user, assistant, tool, notice }
+
+enum ToolStatus { running, ok, error }
+
+enum QuestionKind { select, confirm, input, questionnaire, view }
+
+final class TmuxInfo {
+  const TmuxInfo({required this.pane, required this.label});
+  final String pane;
+  final String label;
+
+  factory TmuxInfo.fromJson(JsonMap json) => TmuxInfo(
+    pane: json.read<String>('pane'),
+    label: json.read<String>('label'),
+  );
+
+  JsonMap toJson() => {'pane': pane, 'label': label};
+}
+
+final class SessionSummary {
+  const SessionSummary({
+    required this.id,
+    required this.pid,
+    required this.cwd,
+    required this.project,
+    required this.tmux,
+    required this.model,
+    required this.status,
+    required this.lastLine,
+    required this.updatedAt,
+  });
+
+  final String id;
+  final int pid;
+  final String cwd;
+  final String project;
+  final TmuxInfo? tmux;
+  final String? model;
+  final SessionStatus status;
+  final String lastLine;
+  final int updatedAt;
+
+  factory SessionSummary.fromJson(JsonMap json) {
+    final tmux = json.read<JsonMap?>('tmux');
+    return SessionSummary(
+      id: json.read<String>('id'),
+      pid: json.read<int>('pid'),
+      cwd: json.read<String>('cwd'),
+      project: json.read<String>('project'),
+      tmux: tmux == null ? null : TmuxInfo.fromJson(tmux),
+      model: json.read<String?>('model'),
+      status: json.readEnum('status', SessionStatus.values),
+      lastLine: json.read<String>('lastLine'),
+      updatedAt: json.read<int>('updatedAt'),
+    );
+  }
+
+  JsonMap toJson() => {
+    'id': id,
+    'pid': pid,
+    'cwd': cwd,
+    'project': project,
+    'tmux': tmux?.toJson(),
+    'model': model,
+    'status': status.name,
+    'lastLine': lastLine,
+    'updatedAt': updatedAt,
+  };
+}
+
+final class ToolInfo {
+  const ToolInfo({required this.name, required this.status});
+  final String name;
+  final ToolStatus status;
+
+  factory ToolInfo.fromJson(JsonMap json) => ToolInfo(
+    name: json.read<String>('name'),
+    status: json.readEnum('status', ToolStatus.values),
+  );
+
+  JsonMap toJson() => {'name': name, 'status': status.name};
+}
+
+final class ChatItem {
+  const ChatItem({
+    required this.id,
+    required this.role,
+    required this.text,
+    required this.ts,
+    this.tool,
+  });
+  final String id;
+  final ChatRole role;
+  final String text;
+  final int ts;
+  final ToolInfo? tool;
+
+  factory ChatItem.fromJson(JsonMap json) {
+    final tool = json.readOptional<JsonMap>('tool');
+    return ChatItem(
+      id: json.read<String>('id'),
+      role: json.readEnum('role', ChatRole.values),
+      text: json.read<String>('text'),
+      ts: json.read<int>('ts'),
+      tool: tool == null ? null : ToolInfo.fromJson(tool),
+    );
+  }
+
+  JsonMap toJson() => {
+    'id': id,
+    'role': role.name,
+    'text': text,
+    'ts': ts,
+    if (tool case final info?) 'tool': info.toJson(),
+  };
+}
+
+final class QuestionOption {
+  const QuestionOption({
+    required this.value,
+    required this.label,
+    this.description,
+  });
+  final String value;
+  final String label;
+  final String? description;
+
+  factory QuestionOption.fromJson(JsonMap json) => QuestionOption(
+    value: json.read<String>('value'),
+    label: json.read<String>('label'),
+    description: json.readOptional<String>('description'),
+  );
+
+  JsonMap toJson() => {
+    'value': value,
+    'label': label,
+    if (description != null) 'description': description,
+  };
+}
+
+final class QuestionnaireItem {
+  QuestionnaireItem({
+    required this.id,
+    required this.label,
+    required this.prompt,
+    required List<QuestionOption> options,
+    required this.allowOther,
+  }) : options = List.unmodifiable(options);
+  final String id;
+  final String label;
+  final String prompt;
+  final List<QuestionOption> options;
+  final bool allowOther;
+
+  factory QuestionnaireItem.fromJson(JsonMap json) => QuestionnaireItem(
+    id: json.read<String>('id'),
+    label: json.read<String>('label'),
+    prompt: json.read<String>('prompt'),
+    options: json.readList(
+      'options',
+      (value) => QuestionOption.fromJson(jsonObject(value)),
+    ),
+    allowOther: json.read<bool>('allowOther'),
+  );
+
+  JsonMap toJson() => {
+    'id': id,
+    'label': label,
+    'prompt': prompt,
+    'options': options.map((option) => option.toJson()).toList(),
+    'allowOther': allowOther,
+  };
+}
+
+final class Question {
+  Question({
+    required this.id,
+    required this.kind,
+    required this.title,
+    this.message,
+    List<String>? options,
+    this.placeholder,
+    List<QuestionnaireItem>? items,
+    required this.answerable,
+  }) : options = options == null ? null : List.unmodifiable(options),
+       items = items == null ? null : List.unmodifiable(items);
+
+  final String id;
+  final QuestionKind kind;
+  final String title;
+  final String? message;
+  final List<String>? options;
+  final String? placeholder;
+  final List<QuestionnaireItem>? items;
+  final bool answerable;
+
+  factory Question.fromJson(JsonMap json) => Question(
+    id: json.read<String>('id'),
+    kind: json.readEnum('kind', QuestionKind.values),
+    title: json.read<String>('title'),
+    message: json.readOptional<String>('message'),
+    options: json.containsKey('options')
+        ? json.readList('options', jsonString)
+        : null,
+    placeholder: json.readOptional<String>('placeholder'),
+    items: json.containsKey('items')
+        ? json.readList(
+            'items',
+            (value) => QuestionnaireItem.fromJson(jsonObject(value)),
+          )
+        : null,
+    answerable: json.read<bool>('answerable'),
+  );
+
+  JsonMap toJson() => {
+    'id': id,
+    'kind': kind.name,
+    'title': title,
+    if (message != null) 'message': message,
+    if (options != null) 'options': options,
+    if (placeholder != null) 'placeholder': placeholder,
+    if (items case final questions?)
+      'items': questions.map((item) => item.toJson()).toList(),
+    'answerable': answerable,
+  };
+}
+
+final class FluorineTheme {
+  const FluorineTheme({
+    required this.name,
+    required this.bg,
+    required this.surface,
+    required this.text,
+    required this.muted,
+    required this.accent,
+    required this.success,
+    required this.warning,
+    required this.error,
+  });
+  final String name;
+  final String bg;
+  final String surface;
+  final String text;
+  final String muted;
+  final String accent;
+  final String success;
+  final String warning;
+  final String error;
+
+  factory FluorineTheme.fromJson(JsonMap json) => FluorineTheme(
+    name: json.read<String>('name'),
+    bg: json.read<String>('bg'),
+    surface: json.read<String>('surface'),
+    text: json.read<String>('text'),
+    muted: json.read<String>('muted'),
+    accent: json.read<String>('accent'),
+    success: json.read<String>('success'),
+    warning: json.read<String>('warning'),
+    error: json.read<String>('error'),
+  );
+
+  JsonMap toJson() => {
+    'name': name,
+    'bg': bg,
+    'surface': surface,
+    'text': text,
+    'muted': muted,
+    'accent': accent,
+    'success': success,
+    'warning': warning,
+    'error': error,
+  };
+}
+
+final class PairingPayload {
+  PairingPayload._(this.key, List<String> hosts)
+    : hosts = List.unmodifiable(hosts);
+  final String key;
+  final int port = 47821;
+  final List<String> hosts;
+
+  factory PairingPayload.fromJson(JsonMap json) {
+    if (json.read<int>('v') != 1 || json.read<int>('p') != 47821) {
+      throw const FormatException('Unsupported pairing version or port');
+    }
+    final key = json.read<String>('k');
+    if (decodeBase64(key).length != 32) {
+      throw const FormatException('Invalid pairing key');
+    }
+    return PairingPayload._(key, json.readList('h', jsonString));
+  }
+
+  JsonMap toJson() => {'v': 1, 'k': key, 'p': port, 'h': hosts};
+}
+
+final class AnswerSelection {
+  const AnswerSelection({
+    required this.id,
+    required this.value,
+    required this.label,
+  });
+  final String id;
+  final String value;
+  final String label;
+
+  factory AnswerSelection.fromJson(JsonMap json) => AnswerSelection(
+    id: json.read<String>('id'),
+    value: json.read<String>('value'),
+    label: json.read<String>('label'),
+  );
+
+  JsonMap toJson() => {'id': id, 'value': value, 'label': label};
+}
+
+sealed class AnswerValue {
+  const AnswerValue();
+
+  static AnswerValue fromJson(Object? json) => switch (json) {
+    String value => AnswerText(value),
+    bool value => AnswerBool(value),
+    List<Object?> values => AnswerItems(
+      values
+          .map((value) => AnswerSelection.fromJson(jsonObject(value)))
+          .toList(),
+    ),
+    null => const AnswerCancel(),
+    _ => throw const FormatException('Invalid answer'),
+  };
+
+  Object? toJson();
+}
+
+final class AnswerText extends AnswerValue {
+  const AnswerText(this.value);
+  final String value;
+
+  @override
+  String toJson() => value;
+}
+
+final class AnswerBool extends AnswerValue {
+  const AnswerBool(this.value);
+  final bool value;
+
+  @override
+  bool toJson() => value;
+}
+
+final class AnswerItems extends AnswerValue {
+  AnswerItems(List<AnswerSelection> items) : items = List.unmodifiable(items);
+  final List<AnswerSelection> items;
+
+  @override
+  List<JsonMap> toJson() => items.map((item) => item.toJson()).toList();
+}
+
+final class AnswerCancel extends AnswerValue {
+  const AnswerCancel();
+
+  @override
+  Object? toJson() => null;
+}

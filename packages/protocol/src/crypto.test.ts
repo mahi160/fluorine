@@ -10,6 +10,7 @@ import {
 } from "@fluorine/protocol";
 import nacl from "tweetnacl";
 import { expect, test } from "vite-plus/test";
+import dartFixture from "../fixtures/crypto-from-dart.json" with { type: "json" };
 import fixture from "../fixtures/crypto.json" with { type: "json" };
 import handshake from "../fixtures/handshake.json" with { type: "json" };
 
@@ -91,6 +92,10 @@ test("opens the committed cross-language fixture frames", () => {
   for (const { envelope, frame } of fixture.frames) {
     expect(open(key, frame)).toEqual(envelope);
   }
+});
+
+test("opens a frame sealed by the Dart app", () => {
+  expect(open(Buffer.alloc(32), dartFixture.frame)).toEqual(dartFixture.envelope);
 });
 
 test("encodes a 16-byte challenge in base64", () => {

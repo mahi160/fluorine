@@ -1,6 +1,6 @@
 # 12 — mobile: protocol models and crypto
 
-- **Status:** open
+- **Status:** done
 - **Size:** M
 - **Depends on:** 01, and 02's fixtures (write the models against the design meanwhile)
 
@@ -31,5 +31,5 @@ Dart models for every broker↔app message, and seal/open helpers byte-compatibl
 
 ## Done when
 
-- [ ] `flutter analyze` and `flutter test` pass in `apps/mobile`.
-- [ ] `vp test` passes, including the Dart-sealed fixture.
+- [x] `flutter analyze` and `flutter test` pass in `apps/mobile`.
+- [x] `vp test` passes, including the Dart-sealed fixture.

@@ -1,0 +1,226 @@
+import 'json.dart';
+import 'models.dart';
+
+enum NotifyKind { done, error, aborted, waiting }
+
+enum DeliverAs { steer, followUp }
+
+sealed class BrokerMessage {
+  const BrokerMessage();
+
+  static BrokerMessage? fromJson(JsonMap json) {
+    try {
+      return switch (json['t']) {
+        'challenge' => ChallengeMessage.fromJson(json),
+        'sessions' => SessionsMessage(
+          json.readList(
+            'sessions',
+            (value) => SessionSummary.fromJson(jsonObject(value)),
+          ),
+        ),
+        'history' => HistoryMessage(
+          json.read<String>('sessionId'),
+          json.readList(
+            'items',
+            (value) => ChatItem.fromJson(jsonObject(value)),
+          ),
+          json.readList(
+            'questions',
+            (value) => Question.fromJson(jsonObject(value)),
+          ),
+        ),
+        'item' => ItemMessage(
+          json.read<String>('sessionId'),
+          ChatItem.fromJson(json.read<JsonMap>('item')),
+        ),
+        'question' => QuestionMessage(
+          json.read<String>('sessionId'),
+          Question.fromJson(json.read<JsonMap>('question')),
+        ),
+        'question_closed' => QuestionClosedMessage(
+          json.read<String>('sessionId'),
+          json.read<String>('questionId'),
+        ),
+        'notify' => NotifyMessage.fromJson(json),
+        'theme' => ThemeMessage(
+          FluorineTheme.fromJson(json.read<JsonMap>('theme')),
+        ),
+        'error' => ErrorMessage(json.read<String>('message')),
+        _ => null,
+      };
+    } on FormatException {
+      return null;
+    }
+  }
+}
+
+final class ChallengeMessage extends BrokerMessage {
+  const ChallengeMessage(this.challenge);
+  final String challenge;
+
+  factory ChallengeMessage.fromJson(JsonMap json) {
+    final value = json.read<String>('c');
+    if (json.read<int>('v') != 1 || decodeBase64(value).length != 16) {
+      throw const FormatException('Invalid challenge');
+    }
+    return ChallengeMessage(value);
+  }
+}
+
+final class SessionsMessage extends BrokerMessage {
+  SessionsMessage(List<SessionSummary> sessions)
+    : sessions = List.unmodifiable(sessions);
+  final List<SessionSummary> sessions;
+}
+
+final class HistoryMessage extends BrokerMessage {
+  HistoryMessage(this.sessionId, List<ChatItem> items, List<Question> questions)
+    : items = List.unmodifiable(items),
+      questions = List.unmodifiable(questions);
+  final String sessionId;
+  final List<ChatItem> items;
+  final List<Question> questions;
+}
+
+final class ItemMessage extends BrokerMessage {
+  const ItemMessage(this.sessionId, this.item);
+  final String sessionId;
+  final ChatItem item;
+}
+
+final class QuestionMessage extends BrokerMessage {
+  const QuestionMessage(this.sessionId, this.question);
+  final String sessionId;
+  final Question question;
+}
+
+final class QuestionClosedMessage extends BrokerMessage {
+  const QuestionClosedMessage(this.sessionId, this.questionId);
+  final String sessionId;
+  final String questionId;
+}
+
+final class NotifyMessage extends BrokerMessage {
+  const NotifyMessage({
+    required this.sessionId,
+    required this.kind,
+    required this.title,
+    required this.body,
+    this.question,
+  });
+  final String sessionId;
+  final NotifyKind kind;
+  final String title;
+  final String body;
+  final Question? question;
+
+  factory NotifyMessage.fromJson(JsonMap json) {
+    final question = json.readOptional<JsonMap>('question');
+    return NotifyMessage(
+      sessionId: json.read<String>('sessionId'),
+      kind: json.readEnum('kind', NotifyKind.values),
+      title: json.read<String>('title'),
+      body: json.read<String>('body'),
+      question: question == null ? null : Question.fromJson(question),
+    );
+  }
+}
+
+final class ThemeMessage extends BrokerMessage {
+  const ThemeMessage(this.theme);
+  final FluorineTheme theme;
+}
+
+final class ErrorMessage extends BrokerMessage {
+  const ErrorMessage(this.message);
+  final String message;
+}
+
+sealed class AppMessage {
+  const AppMessage();
+
+  static AppMessage? fromJson(JsonMap json) {
+    try {
+      return switch (json['t']) {
+        'hello' => HelloMessage(
+          json.read<String>('c'),
+          json.read<String>('client'),
+        ),
+        'open' => OpenMessage(json.read<String>('sessionId')),
+        'prompt' => PromptMessage(
+          json.read<String>('sessionId'),
+          json.read<String>('text'),
+          deliverAs: json.containsKey('deliverAs')
+              ? json.readEnum('deliverAs', DeliverAs.values)
+              : null,
+        ),
+        'abort' => AbortMessage(json.read<String>('sessionId')),
+        'answer' => AnswerMessage(
+          json.read<String>('sessionId'),
+          json.read<String>('questionId'),
+          AnswerValue.fromJson(json.read<Object?>('value')),
+        ),
+        _ => null,
+      };
+    } on FormatException {
+      return null;
+    }
+  }
+
+  JsonMap toJson();
+}
+
+final class HelloMessage extends AppMessage {
+  const HelloMessage(this.challenge, this.client);
+  final String challenge;
+  final String client;
+
+  @override
+  JsonMap toJson() => {'t': 'hello', 'c': challenge, 'client': client};
+}
+
+final class OpenMessage extends AppMessage {
+  const OpenMessage(this.sessionId);
+  final String sessionId;
+
+  @override
+  JsonMap toJson() => {'t': 'open', 'sessionId': sessionId};
+}
+
+final class PromptMessage extends AppMessage {
+  const PromptMessage(this.sessionId, this.text, {this.deliverAs});
+  final String sessionId;
+  final String text;
+  final DeliverAs? deliverAs;
+
+  @override
+  JsonMap toJson() => {
+    't': 'prompt',
+    'sessionId': sessionId,
+    'text': text,
+    if (deliverAs case final mode?) 'deliverAs': mode.name,
+  };
+}
+
+final class AbortMessage extends AppMessage {
+  const AbortMessage(this.sessionId);
+  final String sessionId;
+
+  @override
+  JsonMap toJson() => {'t': 'abort', 'sessionId': sessionId};
+}
+
+final class AnswerMessage extends AppMessage {
+  const AnswerMessage(this.sessionId, this.questionId, this.value);
+  final String sessionId;
+  final String questionId;
+  final AnswerValue value;
+
+  @override
+  JsonMap toJson() => {
+    't': 'answer',
+    'sessionId': sessionId,
+    'questionId': questionId,
+    'value': value.toJson(),
+  };
+}

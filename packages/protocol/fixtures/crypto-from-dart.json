@@ -1,0 +1,11 @@
+{
+  "envelope": {
+    "seq": 1,
+    "msg": {
+      "t": "prompt",
+      "sessionId": "session-1",
+      "text": "Dart to TypeScript — π"
+    }
+  },
+  "frame": "gUKoU87/mfkRJl6Z/cYgYv5I/I9ohFFvSlGpVMgOWXWG+HNwGaNsD/IT2GloWOZjyjC0z/jUgKsm2LMMPah11kebUm3CeZtBYQaH70ejfsTXEQWSaKeXcRHVXeIVRjP0wj5dadsOkF/jx5wR5pE5xG3568MCZ+EHozAQA8wGpKoN"
+}
