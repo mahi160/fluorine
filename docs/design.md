@@ -189,7 +189,7 @@ The broker decides; the app only displays. It sends `notify` when:
 
 …and only when the Mac is idle: HID idle time ≥ 120 000 ms, read from `ioreg -c IOHIDSystem` (`HIDIdleTime`, nanoseconds). When the read fails, treat the Mac as idle (notify).
 
-The app shows a notification for each `notify`. Action buttons: `confirm` → Yes / No; `select` with ≤ 3 options → one button per option; anything else → tap opens the chat. A `question_closed` cancels that question's notification.
+The app shows a notification for each `notify`. Answerable `confirm` questions get Yes / No; answerable `select` questions with ≤ 3 options get one button per option. Tapping the notification itself opens the chat. Quick answers never open the app: when the connection service is stopped, they send nothing and leave the alert available to tap. A `question_closed` cancels that question's notification.
 
 ## Pairing and finding the Mac
 

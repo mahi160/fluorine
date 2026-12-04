@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:collection';
 
 import 'package:material_ui/material_ui.dart';
 
 import '../connection/connector.dart';
+import '../notifications/alerts.dart';
 import '../protocol/models.dart';
 import '../state/store.dart';
 import '../ui/theme.dart';
@@ -32,6 +34,7 @@ class _ChatScreenState extends State<ChatScreen> {
     widget.store.addListener(_updated);
     _openWhenConnected();
     _scrollAfterLayout();
+    unawaited(cancelAlert(widget.sessionId));
   }
 
   void _openWhenConnected() {

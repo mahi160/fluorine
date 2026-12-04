@@ -30,8 +30,10 @@ A signed release APK on the phone, with v1 checked end to end.
 - [ ] Prompt from the phone while idle → run starts; steer while working → arrives
 - [ ] Stop → run aborts, card shows idle
 - [ ] select / confirm / input / questionnaire answered from the chat
-- [ ] Confirm answered from a notification action with the app closed
-- [ ] Mac active → no phone notification; Mac idle 2+ min → notification
+- [ ] With the Mac idle for 2+ min and the phone screen off, a finished run notifies and a pi-permissions confirm shows Yes/No; Yes permits the write without opening the app
+- [ ] Answering a notified question in the terminal removes its notification
+- [ ] With the connection service stopped, the quick answer does not open the app or dismiss the alert; tapping the alert itself opens the chat
+- [ ] Mac active → no phone notification
 - [ ] `theme` on the Mac → app colours change
 - [ ] Re-pair → the old pairing is rejected, the new one connects
 - [ ] Screen off for 30 min → still connected; battery use acceptable (Android battery settings). This also covers ticket 13's 10-minute foreground-service check.

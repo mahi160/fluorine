@@ -41,7 +41,7 @@ Tickets in one group can run in parallel once their dependencies are done.
 - [x] [15 — mobile: theme and app shell](15-mobile-theme-shell.md) · S
 - [x] [16 — mobile: sessions screen](16-mobile-sessions.md) · M
 - [x] [17 — mobile: chat screen](17-mobile-chat.md) · L
-- [ ] [18 — mobile: notifications with actions](18-mobile-notifications.md) · M
+- [x] [18 — mobile: notifications with actions](18-mobile-notifications.md) · M
 - [ ] [19 — End-to-end check and release APK](19-e2e-release.md) · M · human runs it on the phone
 
 ## After v1

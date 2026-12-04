@@ -5,12 +5,12 @@ import 'dart:ui';
 import 'package:flutter/services.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
+import '../notifications/alerts.dart';
 import '../protocol/json.dart';
 import '../protocol/messages.dart';
 import 'connector.dart';
 import 'pairing_store.dart';
 
-const taskPortName = 'fluorine.task';
 const disconnectButton = 'fluorine.disconnect';
 const requestSnapshot = 'fluorine.snapshot';
 
@@ -37,6 +37,7 @@ class FluorineTask extends TaskHandler {
     });
 
     try {
+      await initializeAlerts();
       final payload = await loadPairing();
       if (_destroyed) return;
       if (payload == null) {
@@ -92,6 +93,14 @@ class FluorineTask extends TaskHandler {
         _theme = message;
       case 'sessions':
         _sessions = message;
+      case 'notify':
+        if (BrokerMessage.fromJson(message) case final NotifyMessage alert) {
+          unawaited(showAlert(alert));
+        }
+      case 'question_closed':
+        if (message['questionId'] case final String id) {
+          unawaited(cancelAlert(id, question: true));
+        }
     }
     _sendMessage(message);
   }
