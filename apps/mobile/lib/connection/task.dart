@@ -1,0 +1,141 @@
+import 'dart:async';
+import 'dart:isolate';
+import 'dart:ui';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+
+import '../protocol/json.dart';
+import '../protocol/messages.dart';
+import 'connector.dart';
+import 'pairing_store.dart';
+
+const taskPortName = 'fluorine.task';
+const disconnectButton = 'fluorine.disconnect';
+const requestSnapshot = 'fluorine.snapshot';
+
+@pragma('vm:entry-point')
+void startFluorineTask() {
+  FlutterForegroundTask.setTaskHandler(FluorineTask());
+}
+
+class FluorineTask extends TaskHandler {
+  BrokerConnector? _connector;
+  ReceivePort? _port;
+  bool _destroyed = false;
+  BrokerStatus _status = (state: BrokerState.notPaired, host: null);
+  JsonMap? _theme;
+  JsonMap? _sessions;
+
+  @override
+  Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
+    final port = _port = ReceivePort();
+    IsolateNameServer.removePortNameMapping(taskPortName);
+    IsolateNameServer.registerPortWithName(port.sendPort, taskPortName);
+    port.listen((data) {
+      if (data is Object) onReceiveData(data);
+    });
+
+    try {
+      final payload = await loadPairing();
+      if (_destroyed) return;
+      if (payload == null) {
+        _publishStatus((state: BrokerState.notPaired, host: null));
+        return;
+      }
+      final connector = _connector = BrokerConnector(
+        hosts: payload.hosts,
+        port: payload.port,
+        pairingKey: decodeBase64(payload.key),
+        onStatus: _publishStatus,
+        onMessage: _forward,
+      );
+      unawaited(connector.run());
+    } catch (error) {
+      if (error is! PlatformException && error is! MissingPluginException) {
+        rethrow;
+      }
+      if (!_destroyed) {
+        _publishStatus((state: BrokerState.notPaired, host: null));
+      }
+    }
+  }
+
+  void _publishStatus(BrokerStatus status) {
+    _status = status;
+    if (status.state != BrokerState.connected) {
+      _theme = null;
+      _sessions = null;
+    }
+    _sendStatus();
+    final notification = switch (status.state) {
+      BrokerState.connected => 'Connected · ${status.host}',
+      BrokerState.connecting => 'Connecting…',
+      BrokerState.notPaired || BrokerState.disconnected => 'Not paired',
+    };
+    unawaited(
+      FlutterForegroundTask.updateService(notificationText: notification),
+    );
+  }
+
+  void _sendStatus() {
+    FlutterForegroundTask.sendDataToMain({
+      'type': 'connection',
+      'state': _status.state.name,
+      'host': _status.host,
+    });
+  }
+
+  void _forward(JsonMap message) {
+    switch (message['t']) {
+      case 'theme':
+        _theme = message;
+      case 'sessions':
+        _sessions = message;
+    }
+    _sendMessage(message);
+  }
+
+  void _sendMessage(JsonMap message) {
+    FlutterForegroundTask.sendDataToMain({
+      'type': 'broker',
+      'message': message,
+    });
+  }
+
+  @override
+  void onReceiveData(Object data) {
+    if (data == requestSnapshot) {
+      _sendStatus();
+      if (_theme case final theme?) _sendMessage(theme);
+      if (_sessions case final sessions?) _sendMessage(sessions);
+      return;
+    }
+    if (data is! JsonMap) return;
+    final message = AppMessage.fromJson(data);
+    if (message != null) _connector?.send(message);
+  }
+
+  @override
+  void onNotificationButtonPressed(String id) {
+    if (id == disconnectButton) unawaited(FlutterForegroundTask.stopService());
+  }
+
+  @override
+  void onRepeatEvent(DateTime timestamp) {}
+
+  @override
+  Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
+    _destroyed = true;
+    _connector?.stop();
+    final port = _port;
+    if (port != null) {
+      if (IsolateNameServer.lookupPortByName(taskPortName) == port.sendPort) {
+        IsolateNameServer.removePortNameMapping(taskPortName);
+      }
+      port.close();
+    }
+    _status = (state: BrokerState.disconnected, host: null);
+    _sendStatus();
+  }
+}

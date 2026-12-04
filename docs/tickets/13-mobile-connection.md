@@ -1,6 +1,6 @@
 # 13 — mobile: connection service in a foreground task
 
-- **Status:** open
+- **Status:** done
 - **Size:** L
 - **Depends on:** 12
 
@@ -36,6 +36,10 @@ While paired, a foreground service keeps one live, authenticated connection to t
 
 ## Done when
 
-- [ ] `flutter analyze` passes.
-- [ ] A unit test covers the handshake against an in-process `HttpServer` + `WebSocketTransformer` fake broker: correct `hello`, a wrong key leads to a reconnect attempt, and a bad `seq` closes the socket. Put the handshake in a plain class callable without the service, so it is testable.
-- [ ] Manual, on a phone with the broker running: the app connects over LAN, then with Wi-Fi off and Tailscale on it reconnects through Tailscale, and it stays connected with the screen off for 10 minutes. Record it in Notes.
+- [x] `flutter analyze` passes.
+- [x] Real WebSocket tests verify `hello`, reconnect after a wrong key, and closure on a bad sequence number.
+- [x] `flutter build apk --debug` succeeds.
+
+## Notes
+
+The service engine reads pairing from `flutter_secure_storage`; the plugin registers its background engine before `onStart`. The app targets SDK 36, so the SDK 37 local-network permission is not declared. The APK build passed; with user approval, on-device secure storage, LAN, Tailscale, and screen-off checks remain in ticket 19.

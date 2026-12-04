@@ -1,6 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'connection/service.dart';
+
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  initializeConnectionService();
   runApp(const MainApp());
 }
 

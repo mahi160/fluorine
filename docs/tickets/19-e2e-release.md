@@ -32,7 +32,7 @@ A signed release APK on the phone, with v1 checked end to end.
 - [ ] Mac active → no phone notification; Mac idle 2+ min → notification
 - [ ] `theme` on the Mac → app colours change
 - [ ] Re-pair → the old pairing is rejected, the new one connects
-- [ ] Screen off for 30 min → still connected; battery use acceptable (Android battery settings)
+- [ ] Screen off for 30 min → still connected; battery use acceptable (Android battery settings). This also covers ticket 13's 10-minute foreground-service check.
 
 ## Done when
 

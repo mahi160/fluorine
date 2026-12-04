@@ -1,0 +1,224 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import '../protocol/crypto.dart' as wire;
+import '../protocol/json.dart';
+import '../protocol/messages.dart';
+
+enum BrokerState { notPaired, connecting, connected, disconnected }
+
+typedef BrokerStatus = ({BrokerState state, String? host});
+
+class BrokerConnector {
+  BrokerConnector({
+    required List<String> hosts,
+    required this.port,
+    required Uint8List pairingKey,
+    required this.onStatus,
+    required this.onMessage,
+  }) : hosts = List.unmodifiable(hosts),
+       _pairingKey = Uint8List.fromList(pairingKey);
+
+  final List<String> hosts;
+  final int port;
+  final Uint8List _pairingKey;
+  final void Function(BrokerStatus) onStatus;
+  final void Function(JsonMap) onMessage;
+  bool _stopped = false;
+  List<_Host> _attempts = [];
+  Completer<_Host?>? _raceResult;
+  Timer? _retryTimer;
+  Completer<void>? _retryWait;
+  _Host? _live;
+
+  Future<void> run() async {
+    const delays = [1, 2, 5, 10];
+    var step = 0;
+    while (!_stopped) {
+      onStatus((state: BrokerState.connecting, host: null));
+      final live = await _race();
+      if (_stopped) {
+        live?.close();
+        return;
+      }
+      if (live != null) {
+        _live = live;
+        step = 0;
+        onStatus((state: BrokerState.connected, host: live.host));
+        onMessage(live.theme);
+        while (!_stopped) {
+          final message = await live.next();
+          if (message == null || _stopped) break;
+          onMessage(message);
+        }
+        _live = null;
+        live.close();
+        if (_stopped) return;
+        onStatus((state: BrokerState.connecting, host: null));
+      }
+      if (_stopped) return;
+      final delay = _retryWait = Completer<void>();
+      _retryTimer = Timer(Duration(seconds: delays[step]), delay.complete);
+      if (step < delays.length - 1) step++;
+      await delay.future;
+      _retryWait = null;
+      _retryTimer = null;
+    }
+  }
+
+  Future<_Host?> _race() async {
+    if (hosts.isEmpty) return null;
+    final attempts = [for (final host in hosts) _Host(host, port, _pairingKey)];
+    _attempts = attempts;
+    final result = _raceResult = Completer<_Host?>();
+    var remaining = attempts.length;
+    for (final attempt in attempts) {
+      unawaited(
+        attempt.authenticate().then((ok) {
+          remaining--;
+          if (result.isCompleted) return;
+          if (ok) {
+            result.complete(attempt);
+          } else if (remaining == 0) {
+            result.complete(null);
+          }
+        }),
+      );
+    }
+    final winner = await result.future;
+    _raceResult = null;
+    for (final attempt in attempts) {
+      if (attempt != winner) attempt.close();
+    }
+    _attempts = [];
+    return winner;
+  }
+
+  void send(AppMessage message) {
+    if (message is! HelloMessage) _live?.send(message);
+  }
+
+  void stop() {
+    if (_stopped) return;
+    _stopped = true;
+    if (_raceResult case final race? when !race.isCompleted) {
+      race.complete(null);
+    }
+    _retryTimer?.cancel();
+    if (_retryWait case final wait? when !wait.isCompleted) wait.complete();
+    for (final attempt in _attempts) {
+      attempt.close();
+    }
+    _live?.close();
+  }
+}
+
+class _Host {
+  _Host(this.host, this.port, this.pairingKey);
+  final String host;
+  final int port;
+  final Uint8List pairingKey;
+  final _client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+  WebSocket? _socket;
+  StreamIterator<Object?>? _frames;
+  bool _closed = false;
+  late final ({Uint8List appToBroker, Uint8List brokerToApp}) _keys;
+  late final JsonMap theme;
+  int _outgoing = 1;
+  int _incoming = 0;
+
+  Future<bool> authenticate() async {
+    try {
+      final url = Uri(scheme: 'ws', host: host, port: port, path: '/');
+      final socket =
+          await WebSocket.connect(url.toString(), customClient: _client)
+              .then((socket) {
+                if (_closed) {
+                  unawaited(socket.close());
+                } else {
+                  _socket = socket;
+                }
+                return socket;
+              })
+              .timeout(const Duration(seconds: 3));
+      if (_closed) return false;
+      final frames = StreamIterator<Object?>(socket);
+      _frames = frames;
+      await _handshake(socket, frames).timeout(const Duration(seconds: 10));
+      if (_closed) return false;
+      socket.pingInterval = const Duration(seconds: 25);
+      return true;
+    } catch (_) {
+      close(4001);
+      return false;
+    }
+  }
+
+  Future<void> _handshake(
+    WebSocket socket,
+    StreamIterator<Object?> frames,
+  ) async {
+    final raw = await frames.moveNext() ? frames.current : null;
+    if (raw is! String) throw const FormatException('Missing broker challenge');
+    final challenge = BrokerMessage.fromJson(jsonObject(jsonDecode(raw)));
+    if (challenge is! ChallengeMessage) {
+      throw const FormatException('Invalid broker challenge');
+    }
+    final key = wire.deriveHelloKey(pairingKey, challenge.challenge);
+    final hello = HelloMessage(challenge.challenge, 'fluorine-android/0.1.0');
+    final frame = wire.seal(key, _outgoing, hello.toJson());
+    socket.add(frame);
+    _keys = wire.deriveTrafficKeys(key, frame);
+
+    final initial = await _read(frames);
+    if (initial == null || BrokerMessage.fromJson(initial) is! ThemeMessage) {
+      throw const FormatException('Missing authenticated broker theme');
+    }
+    theme = initial;
+  }
+
+  Future<JsonMap?> _read(StreamIterator<Object?> frames) async {
+    while (!_closed && await frames.moveNext()) {
+      final frame = frames.current;
+      final envelope = frame is String
+          ? wire.open(_keys.brokerToApp, frame)
+          : null;
+      if (envelope == null || envelope.seq != _incoming + 1) {
+        throw const FormatException('Invalid broker frame');
+      }
+      _incoming = envelope.seq;
+      final message = BrokerMessage.fromJson(envelope.msg);
+      if (message != null && message is! ChallengeMessage) return envelope.msg;
+    }
+    return null;
+  }
+
+  Future<JsonMap?> next() async {
+    final frames = _frames;
+    if (frames == null) return null;
+    try {
+      return await _read(frames);
+    } catch (_) {
+      close(4001);
+      return null;
+    }
+  }
+
+  void send(AppMessage message) {
+    final socket = _socket;
+    if (_closed || socket == null || socket.readyState != WebSocket.open) {
+      return;
+    }
+    socket.add(wire.seal(_keys.appToBroker, ++_outgoing, message.toJson()));
+  }
+
+  void close([int? code]) {
+    if (_closed) return;
+    _closed = true;
+    unawaited(_socket?.close(code));
+    unawaited(_frames?.cancel());
+    _client.close(force: true);
+  }
+}
