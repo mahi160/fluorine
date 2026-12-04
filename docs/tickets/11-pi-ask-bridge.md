@@ -1,6 +1,6 @@
 # 11 — pi-ask: event-bus bridge (setthemacup repo)
 
-- **Status:** open
+- **Status:** done
 - **Size:** M
 - **Depends on:** 09
 
@@ -27,6 +27,10 @@ The `ask_user_question` questionnaire (local extension `pi-ask` in the setthemac
 
 ## Done when
 
-- [ ] `cd ~/.setup/installer && pnpm typecheck` still passes (if it covers extensions; otherwise load pi and confirm pi-ask works in the terminal as before).
-- [ ] fluorine `vp check` and `vp test` pass.
-- [ ] Manual: ask pi to use `ask_user_question`; the questionnaire appears in a test client or the app, an answer from there closes the terminal dialog, and the tool result contains it. Record it in Notes.
+- [x] `cd ~/.setup/installer && pnpm typecheck` passes. It does not cover extensions; tested the terminal flow separately.
+- [x] Fluorine `vp check` and `vp test` pass.
+- [x] Manual: a test client answered `ask_user_question`; the questionnaire closed and the tool result included the answer (see Notes).
+
+## Notes
+
+In an isolated Pi/tmux session, the authenticated test client received one `questionnaire` question, not a duplicate `view`. Answering Blue closed the terminal dialog and the tool result reported Blue. In a second session without Fluorine loaded, pressing Enter submitted the selected terminal response as before. The companion `setthemacup` commit is `a9f4349`.

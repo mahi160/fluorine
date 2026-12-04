@@ -22,7 +22,7 @@
  */
 import { randomBytes } from "node:crypto";
 import type { ExtensionUIContext, ExtensionUIDialogOptions } from "@earendil-works/pi-coding-agent";
-import type { AnswerValue, ExtToBroker, Question } from "@fluorine/protocol";
+import type { AnswerValue, ExtToBroker, Question, QuestionnaireItem } from "@fluorine/protocol";
 
 const originalsKey = Symbol.for("fluorine.questions.originals");
 const dialogKeys = ["select", "confirm", "input", "editor", "custom"] as const;
@@ -100,8 +100,22 @@ export class Questions {
           },
         ),
       editor: (title, prefill) => this.#show(title, () => orig.editor(title, prefill)),
-      custom: (factory, opts) =>
-        this.#show(opts?.blocked?.message ?? "Custom dialog", () => orig.custom(factory, opts)),
+      custom: async (factory, opts) => {
+        let viewId: string | undefined;
+        try {
+          return await orig.custom((...args) => {
+            const component = factory(...args);
+            if (
+              ![...this.#pending.values()].some(({ question }) => question.kind === "questionnaire")
+            ) {
+              viewId = this.#addView(opts?.blocked?.message ?? "Custom dialog");
+            }
+            return component;
+          }, opts);
+        } finally {
+          if (viewId) this.#remove(viewId);
+        }
+      },
     };
 
     try {
@@ -123,6 +137,30 @@ export class Questions {
 
   answer(questionId: string, value: AnswerValue) {
     this.#pending.get(questionId)?.answer?.(value);
+  }
+
+  openQuestionnaire(
+    id: string,
+    items: QuestionnaireItem[],
+    send: (answers: Extract<AnswerValue, unknown[]>) => void,
+  ) {
+    this.#add(
+      {
+        id,
+        kind: "questionnaire",
+        title: items[0]?.prompt ?? "Questions",
+        items,
+        answerable: true,
+      },
+      (value) => {
+        if (value === null) send([]);
+        else if (Array.isArray(value)) send(value);
+      },
+    );
+  }
+
+  closeQuestionnaire(id: string) {
+    if (this.#pending.get(id)?.question.kind === "questionnaire") this.#remove(id);
   }
 
   clear() {
@@ -180,9 +218,14 @@ export class Questions {
     });
   }
 
-  async #show<T>(title: string, run: () => Promise<T>): Promise<T> {
+  #addView(title: string): string {
     const id = randomBytes(8).toString("hex");
     this.#add({ id, kind: "view", title, answerable: false });
+    return id;
+  }
+
+  async #show<T>(title: string, run: () => Promise<T>): Promise<T> {
+    const id = this.#addView(title);
     try {
       return await run();
     } finally {

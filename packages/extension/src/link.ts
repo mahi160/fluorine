@@ -2,7 +2,7 @@ import { connect, type Socket } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import type { BrokerToExt, ExtToBroker, PairingPayload } from "@fluorine/protocol";
+import type { AnswerValue, BrokerToExt, ExtToBroker, PairingPayload } from "@fluorine/protocol";
 
 type Action = Extract<BrokerToExt, { t: "open" | "prompt" | "abort" | "answer" | "pair_result" }>;
 
@@ -23,6 +23,24 @@ function parsePairingPayload(input: unknown): PairingPayload | null {
     return null;
   }
   return { v: input.v, k: input.k, p: input.p, h: input.h };
+}
+
+function isAnswer(value: unknown): value is AnswerValue {
+  if (value === null || typeof value === "boolean" || typeof value === "string") return true;
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (entry: unknown) =>
+        typeof entry === "object" &&
+        entry !== null &&
+        "id" in entry &&
+        typeof entry.id === "string" &&
+        "value" in entry &&
+        typeof entry.value === "string" &&
+        "label" in entry &&
+        typeof entry.label === "string",
+    )
+  );
 }
 
 function parseAction(line: string): Action | null {
@@ -56,9 +74,7 @@ function parseAction(line: string): Action | null {
         "questionId" in value &&
         typeof value.questionId === "string" &&
         "value" in value &&
-        (value.value === null ||
-          typeof value.value === "boolean" ||
-          typeof value.value === "string")
+        isAnswer(value.value)
       ) {
         return { t: "answer", questionId: value.questionId, value: value.value };
       }

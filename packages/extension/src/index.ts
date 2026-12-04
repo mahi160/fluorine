@@ -7,6 +7,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import type { BrokerToExt, ChatItem, SessionInfo, Status } from "@fluorine/protocol";
+import { connectAskBridge } from "./ask-bridge.ts";
 import { createLink } from "./link.ts";
 import {
   entriesToItems,
@@ -32,6 +33,7 @@ const fluorine: ExtensionFactory = (pi) => {
   const activeTools = new Map<string, ChatItem>();
   let current: ExtensionContext | undefined;
   let restoreNotify: (() => void) | undefined;
+  let disconnectAskBridge: (() => void) | undefined;
   let tmux: SessionInfo["tmux"] = null;
   let status: Status = "idle";
   let waiting = false;
@@ -205,6 +207,7 @@ const fluorine: ExtensionFactory = (pi) => {
       if (ui.notify === notify) ui.notify = original;
     };
     questions.install(ui);
+    disconnectAskBridge = connectAskBridge(pi.events, questions);
     if (questions.problem) ui.notify(questions.problem, "warning");
     link.start(() => {
       register();
@@ -217,6 +220,7 @@ const fluorine: ExtensionFactory = (pi) => {
     restoreNotify?.();
     link.close();
     pendingPair?.finish();
+    disconnectAskBridge?.();
     questions.clear();
   });
 

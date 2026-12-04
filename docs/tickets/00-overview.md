@@ -34,7 +34,7 @@ Tickets in one group can run in parallel once their dependencies are done.
 - [x] [08 — extension: register, status, chat items, history, prompt, abort](08-extension-core.md) · L
 - [x] [09 — extension: answer dialogs from the phone](09-extension-questions.md) · L
 - [x] [10 — extension: /fluorine pair](10-extension-pair.md) · S
-- [ ] [11 — pi-ask: event-bus bridge (setthemacup repo)](11-pi-ask-bridge.md) · M
+- [x] [11 — pi-ask: event-bus bridge (setthemacup repo)](11-pi-ask-bridge.md) · M
 - [ ] [12 — mobile: protocol models and crypto](12-mobile-protocol.md) · M
 - [ ] [13 — mobile: connection service in a foreground task](13-mobile-connection.md) · L
 - [ ] [14 — mobile: pairing screen](14-mobile-pairing.md) · S
