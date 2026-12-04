@@ -88,7 +88,7 @@ class _MainAppState extends State<MainApp> {
           ChatScreen.route: (context) {
             final sessionId = ModalRoute.of(context)?.settings.arguments;
             return sessionId is String
-                ? ChatScreen(sessionId: sessionId)
+                ? ChatScreen(sessionId: sessionId, store: _store)
                 : SessionsScreen(store: _store);
           },
         },

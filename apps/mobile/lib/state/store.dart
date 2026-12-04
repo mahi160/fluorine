@@ -14,12 +14,14 @@ class FluorineStore extends ChangeNotifier {
   }
 
   BrokerStatus _connection = (state: BrokerState.notPaired, host: null);
+  int _connectionEpoch = 0;
   List<SessionSummary> _sessions = const [];
   final _items = <String, Map<String, ChatItem>>{};
   final _questions = <String, Map<String, Question>>{};
   final themeChanges = ValueNotifier<FluorineTheme?>(null);
 
   BrokerStatus get connection => _connection;
+  int get connectionEpoch => _connectionEpoch;
   List<SessionSummary> get sessions => _sessions;
   FluorineTheme? get theme => themeChanges.value;
 
@@ -44,6 +46,7 @@ class FluorineStore extends ChangeNotifier {
           );
           if (status == _connection) return;
           _connection = status;
+          if (status.state == BrokerState.connected) _connectionEpoch++;
           notifyListeners();
         case 'broker':
           final message = BrokerMessage.fromJson(data.read<JsonMap>('message'));

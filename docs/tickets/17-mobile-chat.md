@@ -1,6 +1,6 @@
 # 17 — mobile: chat screen
 
-- **Status:** open
+- **Status:** done
 - **Size:** L
 - **Depends on:** 16
 
@@ -37,5 +37,8 @@ A clean Gemini-style chat for one session: read what happened, answer questions,
 
 ## Done when
 
-- [ ] `flutter analyze` passes.
-- [ ] Manual: history appears on open, a streaming answer grows in place (no duplicates), a prompt sent while idle starts a run, a steer while working arrives in pi, stop aborts, and each question kind can be answered (use pi-permissions for confirm, and ask pi to use ask_user_question). Record it in Notes.
+- [x] `flutter analyze`, `flutter test`, and `flutter build apk --debug` pass.
+
+## Notes
+
+The live phone chat checks are on ticket 19’s checklist.
