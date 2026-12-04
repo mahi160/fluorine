@@ -5,7 +5,8 @@ import type {
   ExtensionFactory,
   MessageStartEvent,
 } from "@earendil-works/pi-coding-agent";
-import type { ChatItem, SessionInfo, Status } from "@fluorine/protocol";
+import { Text } from "@earendil-works/pi-tui";
+import type { BrokerToExt, ChatItem, SessionInfo, Status } from "@fluorine/protocol";
 import { createLink } from "./link.ts";
 import {
   entriesToItems,
@@ -16,6 +17,8 @@ import {
   toolStartToItem,
 } from "./map.ts";
 import { Questions } from "./questions.ts";
+
+type PairResult = Extract<BrokerToExt, { t: "pair_result" }>;
 
 const fluorine: ExtensionFactory = (pi) => {
   if (process.env.PI_CHILD) return;
@@ -34,6 +37,7 @@ const fluorine: ExtensionFactory = (pi) => {
   let waiting = false;
   let startedAt: number | undefined;
   let outcome = outcomeOf([]);
+  let pendingPair: { id: string; finish: (result?: PairResult) => void } | undefined;
 
   function updateContext(ctx: ExtensionContext): boolean {
     if (!current) return false;
@@ -93,7 +97,85 @@ const fluorine: ExtensionFactory = (pi) => {
       case "answer":
         questions.answer(message.questionId, message.value);
         break;
+      case "pair_result":
+        if (pendingPair?.id === message.requestId) pendingPair.finish(message);
+        break;
     }
+  });
+
+  pi.registerCommand("fluorine", {
+    description: "Pair a phone with Fluorine or check the broker connection",
+    handler: async (args, ctx) => {
+      if (!updateContext(ctx)) return;
+      const command = args.trim() || "status";
+      if (command === "status") {
+        const state = link.connected ? "connected" : "disconnected";
+        ctx.ui.notify(
+          `Fluorine: ${state} · ${link.path} · session ${ctx.sessionManager.getSessionId()}`,
+        );
+        return;
+      }
+      if (command !== "pair") {
+        ctx.ui.notify("Usage: /fluorine [pair|status]", "warning");
+        return;
+      }
+      if (!link.connected) {
+        ctx.ui.notify("Fluorine: broker not running or still connecting.", "error");
+        return;
+      }
+      if (pendingPair) {
+        ctx.ui.notify("Fluorine: pairing request already pending.", "warning");
+        return;
+      }
+
+      const id = randomUUID();
+      const result = await new Promise<PairResult | undefined>((resolve) => {
+        const timer = setTimeout(() => pendingPair?.finish(), 5_000);
+        pendingPair = {
+          id,
+          finish(value) {
+            clearTimeout(timer);
+            pendingPair = undefined;
+            resolve(value);
+          },
+        };
+        link.send({ t: "pair", requestId: id });
+      });
+      if (!current) return;
+      if (!result) {
+        ctx.ui.notify("Fluorine: no pairing response from the broker.", "error");
+        return;
+      }
+
+      const qr = result.qr.replace(/\n$/, "").split("\n");
+      const qrWidth = Math.max(...qr.map((line) => line.length));
+      await ctx.ui.custom<void>(
+        (tui, _theme, _keys, done) => {
+          const info = new Text(
+            `Hosts: ${result.payload.h.join(", ")}\nScan with fluorine · any key to close`,
+            0,
+            0,
+          );
+          const resize = new Text("Enlarge the terminal to show the entire QR code.", 0, 0);
+          return {
+            render(width) {
+              const instructions = info.render(width);
+              const fits = width >= qrWidth && qr.length + instructions.length <= tui.terminal.rows;
+              const code = fits
+                ? qr.map((line) => `\x1b[38;2;0;0;0;48;2;255;255;255m${line}\x1b[0m`)
+                : resize.render(width);
+              return [...code, ...instructions];
+            },
+            handleInput: () => done(),
+            invalidate: () => {
+              info.invalidate();
+              resize.invalidate();
+            },
+          };
+        },
+        { overlay: true, overlayOptions: { width: "100%" } },
+      );
+    },
   });
 
   pi.on("session_start", async (_, ctx) => {
@@ -134,6 +216,7 @@ const fluorine: ExtensionFactory = (pi) => {
     current = undefined;
     restoreNotify?.();
     link.close();
+    pendingPair?.finish();
     questions.clear();
   });
 

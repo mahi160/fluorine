@@ -2,9 +2,28 @@ import { connect, type Socket } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import type { BrokerToExt, ExtToBroker } from "@fluorine/protocol";
+import type { BrokerToExt, ExtToBroker, PairingPayload } from "@fluorine/protocol";
 
-type Action = Extract<BrokerToExt, { t: "open" | "prompt" | "abort" | "answer" }>;
+type Action = Extract<BrokerToExt, { t: "open" | "prompt" | "abort" | "answer" | "pair_result" }>;
+
+function parsePairingPayload(input: unknown): PairingPayload | null {
+  if (
+    typeof input !== "object" ||
+    input === null ||
+    !("v" in input) ||
+    input.v !== 1 ||
+    !("k" in input) ||
+    typeof input.k !== "string" ||
+    !("p" in input) ||
+    input.p !== 47821 ||
+    !("h" in input) ||
+    !Array.isArray(input.h) ||
+    !input.h.every((host: unknown): host is string => typeof host === "string")
+  ) {
+    return null;
+  }
+  return { v: input.v, k: input.k, p: input.p, h: input.h };
+}
 
 function parseAction(line: string): Action | null {
   let value: unknown;
@@ -44,6 +63,19 @@ function parseAction(line: string): Action | null {
         return { t: "answer", questionId: value.questionId, value: value.value };
       }
       break;
+    case "pair_result":
+      if (
+        "requestId" in value &&
+        typeof value.requestId === "string" &&
+        "qr" in value &&
+        typeof value.qr === "string" &&
+        /^[ █▀▄\n]+$/.test(value.qr) &&
+        "payload" in value
+      ) {
+        const payload = parsePairingPayload(value.payload);
+        if (payload) return { t: "pair_result", requestId: value.requestId, qr: value.qr, payload };
+      }
+      break;
   }
   return null;
 }
@@ -80,6 +112,10 @@ export function createLink(path = join(homedir(), ".local", "state", "fluorine",
   }
 
   return {
+    path,
+    get connected() {
+      return connected;
+    },
     start(onConnect: () => void) {
       if (register) return;
       register = onConnect;

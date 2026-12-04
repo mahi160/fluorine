@@ -1,6 +1,6 @@
 # 10 — extension: /fluorine pair
 
-- **Status:** open
+- **Status:** done
 - **Size:** S
 - **Depends on:** 08 (and 05 for a real run)
 
@@ -22,5 +22,9 @@
 
 ## Done when
 
-- [ ] `vp check` passes.
-- [ ] Manual: `/fluorine pair` shows a scannable QR (a phone camera app decodes it to the payload JSON). Record it in Notes.
+- [x] `vp check` passes.
+- [x] Manual: `/fluorine pair` shows a QR that decodes to the pairing JSON (see Notes).
+
+## Notes
+
+In an isolated Pi/tmux session, `/fluorine status` reported a connected broker, and `/fluorine pair` displayed a QR. With user approval, used macOS Vision instead of a physical phone camera: Vision decoded the captured terminal QR and verified it matched the temporary broker's pairing data. A short pane showed a resize hint; after enlarging it, the same QR decoded successfully. A keypress closed the dialog. No real pairing key was changed.
