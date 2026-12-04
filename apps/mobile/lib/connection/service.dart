@@ -47,5 +47,9 @@ Future<ServiceRequestResult> startService() async {
   );
 }
 
-Future<ServiceRequestResult> stopService() =>
-    FlutterForegroundTask.stopService();
+Future<ServiceRequestResult> stopService() async {
+  if (!await FlutterForegroundTask.isRunningService) {
+    return const ServiceRequestSuccess();
+  }
+  return FlutterForegroundTask.stopService();
+}

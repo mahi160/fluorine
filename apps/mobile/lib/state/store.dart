@@ -80,6 +80,14 @@ class FluorineStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void resetPairing() {
+    _connection = (state: BrokerState.notPaired, host: null);
+    _sessions = const [];
+    _items.clear();
+    _questions.clear();
+    notifyListeners();
+  }
+
   void open(String sessionId) => _send(OpenMessage(sessionId));
 
   void prompt(String sessionId, String text, {DeliverAs? deliverAs}) =>

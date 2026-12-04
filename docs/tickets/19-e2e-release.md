@@ -25,7 +25,7 @@ A signed release APK on the phone, with v1 checked end to end.
 - [ ] An unrelated QR shows `Not a fluorine code`; scanning stays active.
 - [ ] `/fluorine pair` → scan → connected over LAN
 - [ ] Wi-Fi off, Tailscale on → reconnects through Tailscale
-- [ ] Two tmux sessions with pi → two cards, correct labels
+- [ ] Two tmux sessions with pi → two cards, correct labels; active sessions show working then idle, and a pending confirmation shows Needs you and sorts first
 - [ ] Prompt from the phone while idle → run starts; steer while working → arrives
 - [ ] Stop → run aborts, card shows idle
 - [ ] select / confirm / input / questionnaire answered from the chat

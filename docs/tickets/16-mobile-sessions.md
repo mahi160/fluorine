@@ -1,6 +1,6 @@
 # 16 — mobile: sessions screen
 
-- **Status:** open
+- **Status:** done
 - **Size:** M
 - **Depends on:** 15 (and 14 for the Re-pair menu item)
 
@@ -25,5 +25,8 @@ A glanceable list of every pi session with its status.
 
 ## Done when
 
-- [ ] `flutter analyze` passes.
-- [ ] Manual: two pi sessions in two tmux windows show as two cards with correct labels; running a prompt flips one to working, then idle; a confirm prompt shows "needs you" and sorts it first.
+- [x] `flutter analyze`, `flutter test`, and `flutter build apk --debug` pass.
+
+## Notes
+
+The two-session, status-transition, and needs-you sorting checks are on ticket 19’s phone checklist.

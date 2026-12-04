@@ -76,7 +76,7 @@ class _MainAppState extends State<MainApp> {
               );
             }
             return switch (snapshot.data) {
-              true => const SessionsScreen(),
+              true => SessionsScreen(store: _store),
               false => const PairScreen(),
               null => const Scaffold(body: Center(child: CircularProgressIndicator())),
             };
@@ -84,12 +84,12 @@ class _MainAppState extends State<MainApp> {
         ),
         routes: {
           PairScreen.route: (_) => const PairScreen(),
-          SessionsScreen.route: (_) => const SessionsScreen(),
+          SessionsScreen.route: (_) => SessionsScreen(store: _store),
           ChatScreen.route: (context) {
             final sessionId = ModalRoute.of(context)?.settings.arguments;
             return sessionId is String
                 ? ChatScreen(sessionId: sessionId)
-                : const SessionsScreen();
+                : SessionsScreen(store: _store);
           },
         },
       ),
