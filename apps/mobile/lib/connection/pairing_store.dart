@@ -10,10 +10,19 @@ const _pairingKey = 'pairing';
 
 Future<PairingPayload?> loadPairing() async {
   final saved = await _storage.read(key: _pairingKey);
-  if (saved == null) return null;
+  return saved == null ? null : parsePairingCode(saved);
+}
+
+PairingPayload? parsePairingCode(String code) {
   try {
-    return PairingPayload.fromJson(jsonObject(jsonDecode(saved)));
+    final payload = PairingPayload.fromJson(jsonObject(jsonDecode(code)));
+    return payload.hosts.isEmpty ? null : payload;
   } on FormatException {
     return null;
   }
 }
+
+Future<void> savePairing(PairingPayload payload) =>
+    _storage.write(key: _pairingKey, value: jsonEncode(payload.toJson()));
+
+Future<void> deletePairing() => _storage.delete(key: _pairingKey);

@@ -22,6 +22,7 @@ A signed release APK on the phone, with v1 checked end to end.
 ## Checklist
 
 - [ ] Broker runs under launchd (`fluorine-broker status`)
+- [ ] An unrelated QR shows `Not a fluorine code`; scanning stays active.
 - [ ] `/fluorine pair` → scan → connected over LAN
 - [ ] Wi-Fi off, Tailscale on → reconnects through Tailscale
 - [ ] Two tmux sessions with pi → two cards, correct labels

@@ -37,7 +37,7 @@ Tickets in one group can run in parallel once their dependencies are done.
 - [x] [11 — pi-ask: event-bus bridge (setthemacup repo)](11-pi-ask-bridge.md) · M
 - [x] [12 — mobile: protocol models and crypto](12-mobile-protocol.md) · M
 - [x] [13 — mobile: connection service in a foreground task](13-mobile-connection.md) · L
-- [ ] [14 — mobile: pairing screen](14-mobile-pairing.md) · S
+- [x] [14 — mobile: pairing screen](14-mobile-pairing.md) · S
 - [ ] [15 — mobile: theme and app shell](15-mobile-theme-shell.md) · S
 - [ ] [16 — mobile: sessions screen](16-mobile-sessions.md) · M
 - [ ] [17 — mobile: chat screen](17-mobile-chat.md) · L

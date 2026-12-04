@@ -13,6 +13,7 @@ dependencies:
   flutter_foreground_task: 11.0.3
   flutter_secure_storage: 11.2.0
   material_ui: ^1.1.0
+  mobile_scanner: 7.5.0
   pinenacl: 0.6.0
 
 dev_dependencies:
