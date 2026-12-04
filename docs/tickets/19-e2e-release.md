@@ -28,6 +28,7 @@ A signed release APK on the phone, with v1 checked end to end.
 - [ ] Two tmux sessions with pi → two cards, correct labels; active sessions show working then idle, and a pending confirmation shows Needs you and sorts first
 - [ ] Opening chat loads history, and streaming text grows in place without duplicates
 - [ ] Prompt from the phone while idle → run starts; steer while working → arrives
+- [ ] Typing `/` in chat lists that session's commands. Select and send one while idle → runs. While busy → cannot send it.
 - [ ] Stop → run aborts, card shows idle
 - [ ] select / confirm / input / questionnaire answered from the chat
 - [ ] With the Mac idle for 2+ min and the phone screen off, a finished run notifies and a pi-permissions confirm shows Yes/No; Yes permits the write without opening the app

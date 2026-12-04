@@ -28,6 +28,10 @@ sealed class BrokerMessage {
             'questions',
             (value) => Question.fromJson(jsonObject(value)),
           ),
+          json.readList(
+            'commands',
+            (value) => SlashCommand.fromJson(jsonObject(value)),
+          ),
         ),
         'item' => ItemMessage(
           json.read<String>('sessionId'),
@@ -74,12 +78,18 @@ final class SessionsMessage extends BrokerMessage {
 }
 
 final class HistoryMessage extends BrokerMessage {
-  HistoryMessage(this.sessionId, List<ChatItem> items, List<Question> questions)
-    : items = List.unmodifiable(items),
-      questions = List.unmodifiable(questions);
+  HistoryMessage(
+    this.sessionId,
+    List<ChatItem> items,
+    List<Question> questions,
+    List<SlashCommand> commands,
+  ) : items = List.unmodifiable(items),
+      questions = List.unmodifiable(questions),
+      commands = List.unmodifiable(commands);
   final String sessionId;
   final List<ChatItem> items;
   final List<Question> questions;
+  final List<SlashCommand> commands;
 }
 
 final class ItemMessage extends BrokerMessage {

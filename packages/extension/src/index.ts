@@ -21,6 +21,10 @@ import { Questions } from "./questions.ts";
 
 type PairResult = Extract<BrokerToExt, { t: "pair_result" }>;
 
+const pairingCommand = "fluorine";
+const pairingDescription = "Pair a phone with Fluorine or check the broker connection";
+const commandPriority = { extension: 0, skill: 1, prompt: 2 };
+
 const fluorine: ExtensionFactory = (pi) => {
   if (process.env.PI_CHILD) return;
 
@@ -75,6 +79,26 @@ const fluorine: ExtensionFactory = (pi) => {
     });
   }
 
+  function catalog() {
+    const commands = new Map<string, ReturnType<typeof pi.getCommands>[number]>();
+    for (const command of pi.getCommands()) {
+      const previous = commands.get(command.name);
+      if (!previous || commandPriority[command.source] < commandPriority[previous.source]) {
+        commands.set(command.name, command);
+      }
+    }
+    return commands;
+  }
+
+  function isLocalCommand(name: string, command?: ReturnType<typeof pi.getCommands>[number]) {
+    return (
+      name === pairingCommand ||
+      (/^fluorine:\d+$/.test(name) &&
+        command?.source === "extension" &&
+        command.description === pairingDescription)
+    );
+  }
+
   link.onMessage((message) => {
     if (!current) return;
     switch (message.t) {
@@ -83,16 +107,37 @@ const fluorine: ExtensionFactory = (pi) => {
           t: "history",
           requestId: message.requestId,
           items: entriesToItems(current.sessionManager.buildContextEntries()),
+          commands: [...catalog().values()]
+            .filter((command) => !isLocalCommand(command.name, command))
+            .map(({ name, description, source }) => ({ name, description, source })),
         });
         break;
-      case "prompt":
+      case "prompt": {
+        const { text, deliverAs } = message;
+        const match = /^\/[^\s]+/.exec(text)?.[0];
+        const name = match?.slice(1);
+        const command = name ? catalog().get(name) : undefined;
+        if (name && isLocalCommand(name, command)) {
+          notice("Run /fluorine in the terminal.");
+          break;
+        }
+        const idle = current.isIdle();
+        if (command && (!idle || status === "working" || waiting || questions.hasPending)) {
+          notice("Pi is busy; the command was not run.");
+          break;
+        }
         try {
-          if (current.isIdle()) pi.sendUserMessage(message.text);
-          else pi.sendUserMessage(message.text, { deliverAs: message.deliverAs });
+          if (command && match) {
+            const normalized =
+              text.length === match.length ? text : `${match} ${text.slice(match.length + 1)}`;
+            pi.sendUserMessage(normalized, { expandPromptTemplates: true });
+          } else if (idle) pi.sendUserMessage(text);
+          else pi.sendUserMessage(text, { deliverAs });
         } catch {
           notice("Could not deliver the phone prompt");
         }
         break;
+      }
       case "abort":
         current.abort();
         break;
@@ -105,8 +150,8 @@ const fluorine: ExtensionFactory = (pi) => {
     }
   });
 
-  pi.registerCommand("fluorine", {
-    description: "Pair a phone with Fluorine or check the broker connection",
+  pi.registerCommand(pairingCommand, {
+    description: pairingDescription,
     handler: async (args, ctx) => {
       if (!updateContext(ctx)) return;
       const command = args.trim() || "status";

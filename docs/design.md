@@ -6,7 +6,7 @@ The single source of truth for how fluorine works. Tickets point here; when a ti
 
 A small Android app plus a pi extension and a Mac-side broker. It shows every running pi session (pi runs in tmux), notifies when a session finishes or needs you, and lets you answer pi's questions, send a prompt, or stop a turn. It is a status-and-quick-action app with a chat view, not a terminal.
 
-Out of scope for v1: starting new sessions from the phone, model/thinking switching, slash commands, reach from outside the home network without Tailscale, iOS, Play Store.
+Out of scope for v1: starting new sessions from the phone, model/thinking switching, Pi's built-in interactive commands, reach from outside the home network without Tailscale, iOS, Play Store.
 
 ## Pieces
 
@@ -114,6 +114,14 @@ type AnswerValue =
   | null;                                            // cancel
 ```
 
+## Slash commands
+
+The phone can run extension commands, prompt templates, and `/skill:<name>` commands available in the current Pi session. Pi's built-in interactive commands are not dispatched. `/fluorine` is terminal-only: never list or execute it from the phone, including when it is typed manually.
+
+On chat open (including reopen on reconnect), the extension lists the current session's commands from `pi.getCommands()`, excluding `/fluorine` and its aliases. List each name once, preferring extension commands, then skills, then prompt templates, as Pi does at dispatch. Send only `{ name: string, description?: string, source: "extension" | "prompt" | "skill" }` per entry; `name` is the invokable name without `/`.
+
+Commands use the existing `prompt` message. The extension checks the leading slash command name against Pi's live list and refuses `/fluorine`. For a match, check that Pi is idle and no dialog visible to Fluorine is pending, then send it via `pi.sendUserMessage(text, { expandPromptTemplates: true })` without `deliverAs`. Normalize the first separator to a space for Pi's command parser, preserving the remaining argument text. On Pi 1.7.0, keyboard-shortcut dialogs remain terminal-only and cannot block remote command dispatch. If busy, emit a chat notice and do not queue the command or send it as plain text. An unmatched name stays on the ordinary prompt path, so text like `/usr/bin` still works.
+
 ## Extension ↔ broker protocol
 
 Newline-delimited JSON over the Unix socket. Every message has a `t` field. The socket is local and `0700`, so there is no encryption on this hop.
@@ -125,7 +133,7 @@ Extension → broker:
 | `register` | `session: SessionInfo` |
 | `status` | `status`, `lastLine?` |
 | `item` | `item: ChatItem` |
-| `history` | `requestId`, `items: ChatItem[]` |
+| `history` | `requestId`, `items: ChatItem[]`, `commands` (slash command list) |
 | `question` | `question: Question` |
 | `question_closed` | `questionId` |
 | `settled` | `outcome: "done" \| "error" \| "aborted"`, `preview`, `durationMs` |
@@ -172,7 +180,7 @@ Broker → app:
 |---|---|
 | `challenge` | plaintext, see above |
 | `sessions` | `sessions: SessionSummary[]`, sent in full on every change, sorted by `updatedAt` desc |
-| `history` | `sessionId`, `items: ChatItem[]`, `questions: Question[]` (pending) |
+| `history` | `sessionId`, `items: ChatItem[]`, `questions: Question[]` (pending), `commands` (slash command list) |
 | `item` | `sessionId`, `item: ChatItem` (only for sessions this connection has `open`ed) |
 | `question` | `sessionId`, `question: Question` (to every connection) |
 | `question_closed` | `sessionId`, `questionId` |
@@ -219,11 +227,13 @@ The app builds a Material 3 dark `ColorScheme` from it: `surface` = bg, `surface
 1. **Sessions** — one card per session: tmux label (or "no tmux"), project, a status chip (idle / working / **needs you** / error) in theme colours, `lastLine`, model, relative time. "Needs you" sorts first. Tap → chat. App bar shows connection state and the connected host.
 2. **Chat** — Gemini-style thread: user bubbles right, assistant markdown left (`flutter_markdown_plus`), tool items as one-line chips, notices small and muted. Pending questions render as an inline card with buttons, a text field (input), or a stepped form (questionnaire). Pill composer at the bottom: a text field, a steer/follow-up toggle shown only while the session is `working`, a send button, and a stop button while `working`.
 
+Typing `/` at the start of the chat composer shows the current session's commands, filtered by name as you type, with descriptions when available. Selecting a suggestion fills the command without sending it. Add arguments as text and press Send to run it. While working or waiting for a dialog visible to Fluorine, a matching command cannot be sent and the composer shows why; normal prompts keep their existing behavior.
+
 Plus a one-time **Pair** screen (QR scanner) when nothing is stored.
 
 ## Security notes
 
-- Prompts from the phone run tools with your user's permissions. The pairing key is the only gate, so treat it like an SSH key. Re-pair to revoke.
+- Prompts and extension commands from the phone run with your user's permissions. The pairing key is the only gate, so treat it like an SSH key. Re-pair to revoke.
 - Nothing listens publicly unless your router forwards `47821`; don't forward it.
 - The broker logs message types, never message bodies or the key.
 

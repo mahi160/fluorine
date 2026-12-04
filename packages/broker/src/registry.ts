@@ -7,10 +7,11 @@ import type {
   ExtToBroker,
   Question,
   SessionSummary,
+  SlashCommand,
 } from "@fluorine/protocol";
 
 type Connection = (message: BrokerToExt) => void;
-type History = { items: ChatItem[]; questions: Question[] };
+type History = { items: ChatItem[]; questions: Question[]; commands: SlashCommand[] };
 type HistoryRequest = {
   resolve: (history: History) => void;
   reject: (error: Error) => void;
@@ -94,6 +95,7 @@ export class Registry extends EventEmitter<RegistryEvents> {
         request.resolve({
           items: message.items.slice(-historyLimit),
           questions: [...questions.values()],
+          commands: message.commands,
         });
         return;
       }

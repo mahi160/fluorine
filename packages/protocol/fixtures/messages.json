@@ -89,6 +89,7 @@
           "ts": 1700000000000
         }
       ],
+      "commands": [{ "name": "skill:review", "description": "Review changes", "source": "skill" }],
       "questions": [
         {
           "id": "question-1",

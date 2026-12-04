@@ -1,17 +1,22 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../protocol/messages.dart';
+import '../protocol/models.dart';
 
 class Composer extends StatefulWidget {
   const Composer({
     super.key,
     required this.connected,
     required this.working,
+    required this.waiting,
+    required this.commands,
     required this.send,
     required this.stop,
   });
   final bool connected;
   final bool working;
+  final bool waiting;
+  final List<SlashCommand> commands;
   final void Function(String, DeliverAs?) send;
   final VoidCallback stop;
 
@@ -20,6 +25,8 @@ class Composer extends StatefulWidget {
 }
 
 class _ComposerState extends State<Composer> {
+  static final _commandName = RegExp(r'^/([^\s]+)');
+  static final _commandPrefix = RegExp(r'^/[^\s]*$');
   final _text = TextEditingController();
   DeliverAs _mode = DeliverAs.followUp;
 
@@ -29,9 +36,80 @@ class _ComposerState extends State<Composer> {
     if (!widget.working) _mode = DeliverAs.followUp;
   }
 
-  void _send() {
+  bool get _blockedCommand {
+    if (!widget.working && !widget.waiting) return false;
     final text = _text.text.trim();
-    if (!widget.connected || text.isEmpty || text.length > 20000) return;
+    final match = _commandName.firstMatch(text);
+    if (match == null) return false;
+    return widget.commands.any((command) => command.name == match[1]);
+  }
+
+  bool get _canSend =>
+      widget.connected &&
+      _text.text.trim().isNotEmpty &&
+      _text.text.length <= 20000 &&
+      !_blockedCommand;
+
+  void _select(SlashCommand command) {
+    final text = '/${command.name} ';
+    _text.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+
+  Widget _commandSuggestions(BuildContext context) {
+    final text = _text.text.trimLeft();
+    final matches = _commandPrefix.hasMatch(text)
+        ? widget.commands
+              .where((command) => command.name.startsWith(text.substring(1)))
+              .toList()
+        : const <SlashCommand>[];
+    // Leave room for the app bar and composer when the keyboard reduces the viewport.
+    final height =
+        (MediaQuery.sizeOf(context).height -
+                MediaQuery.viewInsetsOf(context).bottom -
+                (widget.working ? 260 : 210))
+            .clamp(0.0, 144.0);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (matches.isNotEmpty && height > 0)
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: height),
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: matches.length,
+              itemBuilder: (_, index) {
+                final command = matches[index];
+                final description = command.description;
+                return ListTile(
+                  title: Text('/${command.name}'),
+                  subtitle: description == null
+                      ? null
+                      : Text(
+                          description,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                  onTap: () => _select(command),
+                );
+              },
+            ),
+          ),
+        if (_blockedCommand)
+          Text(
+            'Pi is busy. Wait before sending a command.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+      ],
+    );
+  }
+
+  void _send() {
+    if (!_canSend) return;
+    final text = _text.text.trim();
     widget.send(text, widget.working ? _mode : null);
     _text.clear();
   }
@@ -47,6 +125,11 @@ class _ComposerState extends State<Composer> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
+            if (widget.connected)
+              ListenableBuilder(
+                listenable: _text,
+                builder: (context, _) => _commandSuggestions(context),
+              ),
             if (widget.working)
               SegmentedButton<DeliverAs>(
                 segments: const [
@@ -85,12 +168,7 @@ class _ComposerState extends State<Composer> {
                   builder: (_, _) => IconButton(
                     tooltip: 'Send prompt',
                     icon: const Icon(Icons.send),
-                    onPressed:
-                        widget.connected &&
-                            _text.text.trim().isNotEmpty &&
-                            _text.text.length <= 20000
-                        ? _send
-                        : null,
+                    onPressed: _canSend ? _send : null,
                   ),
                 ),
                 if (widget.working)

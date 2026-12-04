@@ -133,6 +133,8 @@ class _ChatScreenState extends State<ChatScreen> {
           Composer(
             connected: connected && session != null,
             working: session?.status == SessionStatus.working,
+            waiting: session?.status == SessionStatus.waiting,
+            commands: store.commandsFor(id),
             send: (text, mode) => store.prompt(id, text, deliverAs: mode),
             stop: () => store.abort(id),
           ),

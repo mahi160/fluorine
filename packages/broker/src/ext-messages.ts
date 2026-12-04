@@ -36,11 +36,21 @@ const question = v.object({
   items: v.optional(v.array(questionnaireItem)),
   answerable: v.boolean(),
 });
+const command = v.object({
+  name: v.string(),
+  description: v.optional(v.string()),
+  source: v.picklist(["extension", "prompt", "skill"]),
+});
 const message = v.variant("t", [
   v.object({ t: v.literal("register"), session: sessionInfo }),
   v.object({ t: v.literal("status"), status, lastLine: v.optional(v.string()) }),
   v.object({ t: v.literal("item"), item }),
-  v.object({ t: v.literal("history"), requestId: v.string(), items: v.array(item) }),
+  v.object({
+    t: v.literal("history"),
+    requestId: v.string(),
+    items: v.array(item),
+    commands: v.array(command),
+  }),
   v.object({ t: v.literal("question"), question }),
   v.object({ t: v.literal("question_closed"), questionId: v.string() }),
   v.object({

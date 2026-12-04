@@ -93,8 +93,8 @@ test("tracks sessions on separate sockets and routes history to the current sess
         ) {
           throw new Error("Expected an open message with a request ID");
         }
-        write(first, { t: "history", requestId: message.requestId, items: [item] });
-        expect(await result).toEqual({ items: [item], questions: [question] });
+        write(first, { t: "history", requestId: message.requestId, items: [item], commands: [] });
+        expect(await result).toEqual({ items: [item], questions: [question], commands: [] });
       } finally {
         lines.close();
       }

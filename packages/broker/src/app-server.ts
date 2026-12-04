@@ -109,8 +109,8 @@ export async function startAppServer({
         case "open": {
           const { sessionId } = message;
           void registry
-            .requestHistory(sessionId, ({ items, questions }) => {
-              send({ t: "history", sessionId, items, questions });
+            .requestHistory(sessionId, (snapshot) => {
+              send({ t: "history", sessionId, ...snapshot });
               opened.add(sessionId);
             })
             .catch(() => error("Could not open session"));

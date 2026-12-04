@@ -8,6 +8,25 @@ enum ToolStatus { running, ok, error }
 
 enum QuestionKind { select, confirm, input, questionnaire, view }
 
+enum SlashCommandSource { extension, prompt, skill }
+
+final class SlashCommand {
+  const SlashCommand({
+    required this.name,
+    this.description,
+    required this.source,
+  });
+  final String name;
+  final String? description;
+  final SlashCommandSource source;
+
+  factory SlashCommand.fromJson(JsonMap json) => SlashCommand(
+    name: json.read<String>('name'),
+    description: json.readOptional<String>('description'),
+    source: json.readEnum('source', SlashCommandSource.values),
+  );
+}
+
 final class TmuxInfo {
   const TmuxInfo({required this.pane, required this.label});
   final String pane;

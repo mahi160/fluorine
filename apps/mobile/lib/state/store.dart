@@ -18,6 +18,7 @@ class FluorineStore extends ChangeNotifier {
   List<SessionSummary> _sessions = const [];
   final _items = <String, Map<String, ChatItem>>{};
   final _questions = <String, Map<String, Question>>{};
+  final _commands = <String, List<SlashCommand>>{};
   final themeChanges = ValueNotifier<FluorineTheme?>(null);
 
   BrokerStatus get connection => _connection;
@@ -34,6 +35,9 @@ class FluorineStore extends ChangeNotifier {
     for (final entry in _questions.entries)
       entry.key: List<Question>.unmodifiable(entry.value.values),
   });
+
+  List<SlashCommand> commandsFor(String sessionId) =>
+      _commands[sessionId] ?? const [];
 
   void _receive(Object data) {
     if (data is! JsonMap) return;
@@ -64,7 +68,14 @@ class FluorineStore extends ChangeNotifier {
         final live = {for (final session in sessions) session.id};
         _items.removeWhere((sessionId, _) => !live.contains(sessionId));
         _questions.removeWhere((sessionId, _) => !live.contains(sessionId));
-      case HistoryMessage(:final sessionId, :final items, :final questions):
+        _commands.removeWhere((sessionId, _) => !live.contains(sessionId));
+      case HistoryMessage(
+        :final sessionId,
+        :final items,
+        :final questions,
+        :final commands,
+      ):
+        _commands[sessionId] = commands;
         _items[sessionId] = {for (final item in items) item.id: item};
         _questions[sessionId] = {
           for (final question in questions) question.id: question,
@@ -88,6 +99,7 @@ class FluorineStore extends ChangeNotifier {
     _sessions = const [];
     _items.clear();
     _questions.clear();
+    _commands.clear();
     notifyListeners();
   }
 

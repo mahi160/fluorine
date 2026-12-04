@@ -250,12 +250,19 @@ test("routes commands and questions and keeps a connection alive after an invali
       throw new Error("Expected a history request ID");
     }
     const item = { id: "item", role: "assistant", text: "Ready", ts: 1 } as const;
-    first.send({ t: "history", requestId: request.requestId, items: [] }, { t: "item", item });
+    const commands = [
+      { name: "skill:review", description: "Review changes", source: "skill" },
+    ] as const;
+    first.send(
+      { t: "history", requestId: request.requestId, items: [], commands: [...commands] },
+      { t: "item", item },
+    );
     expect(await app.receive()).toEqual({
       t: "history",
       sessionId: "one",
       items: [],
       questions: [question],
+      commands,
     });
     expect(await app.receive()).toMatchObject({ t: "sessions" });
     expect(await app.receive()).toEqual({ t: "item", sessionId: "one", item });

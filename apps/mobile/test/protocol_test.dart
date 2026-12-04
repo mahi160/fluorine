@@ -109,6 +109,14 @@ void main() {
           expect(BrokerMessage.fromJson(json).runtimeType, brokerTypes[tag]);
         }
       }
+      final history = fixture('messages')
+          .readList('valid', jsonObject)
+          .map(BrokerMessage.fromJson)
+          .whereType<HistoryMessage>()
+          .single;
+      expect(history.commands.single.name, 'skill:review');
+      expect(history.commands.single.description, 'Review changes');
+      expect(history.commands.single.source, SlashCommandSource.skill);
       expect(seen, {...appTypes, ...brokerTypes.keys});
       expect(BrokerMessage.fromJson({'t': 'unknown'}), isNull);
       expect(

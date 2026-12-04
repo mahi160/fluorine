@@ -58,11 +58,17 @@ export type Theme = {
 
 export type PairingPayload = { v: 1; k: string; p: 47821; h: string[] };
 
+export type SlashCommand = {
+  name: string;
+  description?: string;
+  source: "extension" | "prompt" | "skill";
+};
+
 export type ExtToBroker =
   | { t: "register"; session: SessionInfo }
   | { t: "status"; status: Status; lastLine?: string }
   | { t: "item"; item: ChatItem }
-  | { t: "history"; requestId: string; items: ChatItem[] }
+  | { t: "history"; requestId: string; items: ChatItem[]; commands: SlashCommand[] }
   | { t: "question"; question: Question }
   | { t: "question_closed"; questionId: string }
   | { t: "settled"; outcome: "done" | "error" | "aborted"; preview: string; durationMs: number }
@@ -85,7 +91,13 @@ export type AppToBroker =
 export type BrokerToApp =
   | { t: "challenge"; v: 1; c: string }
   | { t: "sessions"; sessions: SessionSummary[] }
-  | { t: "history"; sessionId: string; items: ChatItem[]; questions: Question[] }
+  | {
+      t: "history";
+      sessionId: string;
+      items: ChatItem[];
+      questions: Question[];
+      commands: SlashCommand[];
+    }
   | { t: "item"; sessionId: string; item: ChatItem }
   | { t: "question"; sessionId: string; question: Question }
   | { t: "question_closed"; sessionId: string; questionId: string }
