@@ -19,16 +19,30 @@ class SessionCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final secondary = theme.textTheme.bodySmall?.copyWith(
-      color: colors.onSurfaceVariant,
+      color: colors.onSurface.withAlpha(186),
     );
+    final waiting = session.status == SessionStatus.waiting;
+    final radius = BorderRadius.circular(waiting ? 14 : 0);
+    final warning = themeColor(palette.warning, fallbackTheme.warning);
     return Card(
-      color: colors.surfaceContainer,
-      margin: const EdgeInsets.only(bottom: 10),
+      color: waiting
+          ? Color.alphaBlend(warning.withAlpha(22), colors.surface)
+          : colors.surface,
+      margin: waiting ? const EdgeInsets.only(bottom: 8) : EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: waiting
+            ? BorderSide(color: warning.withAlpha(100))
+            : BorderSide.none,
+      ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: radius,
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.symmetric(
+            horizontal: waiting ? 14 : 0,
+            vertical: 12,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -36,8 +50,10 @@ class SessionCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      session.tmux?.label ?? 'no tmux',
-                      style: theme.textTheme.titleMedium,
+                      session.project,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -46,14 +62,23 @@ class SessionCard extends StatelessWidget {
                   SessionStatusChip(status: session.status, palette: palette),
                 ],
               ),
-              Text(session.project, style: secondary),
-              const SizedBox(height: 8),
               Text(
-                session.lastLine,
+                session.tmux?.label ?? 'No tmux',
+                style: secondary,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              const SizedBox(height: 8),
+              if (session.lastLine.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    session.lastLine,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                )
+              else
+                const SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(
@@ -64,9 +89,11 @@ class SessionCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Text(_age(session.updatedAt), style: secondary),
                 ],
               ),
+              if (!waiting) const Divider(height: 16),
             ],
           ),
         ),
@@ -96,16 +123,18 @@ class SessionStatusChip extends StatelessWidget {
       ),
       SessionStatus.error => ('Error', colors.error),
     };
-    return Chip(
-      label: Text(label),
-      labelStyle: TextStyle(color: color),
-      side: BorderSide(color: color.withAlpha(100)),
-      avatar: status == SessionStatus.working
-          ? SizedBox.square(
-              dimension: 14,
-              child: CircularProgressIndicator(color: color, strokeWidth: 2),
-            )
-          : null,
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.circle, size: 7, color: color),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+            color: status == SessionStatus.idle ? colors.onSurface : color,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -114,8 +143,8 @@ String _age(int updatedAt) {
   final elapsed = DateTime.now().difference(
     DateTime.fromMillisecondsSinceEpoch(updatedAt),
   );
-  if (elapsed.inDays >= 1) return '${elapsed.inDays}d';
-  if (elapsed.inHours >= 1) return '${elapsed.inHours}h';
-  if (elapsed.inMinutes >= 1) return '${elapsed.inMinutes}m';
+  if (elapsed.inDays >= 1) return '${elapsed.inDays}d ago';
+  if (elapsed.inHours >= 1) return '${elapsed.inHours}h ago';
+  if (elapsed.inMinutes >= 1) return '${elapsed.inMinutes}m ago';
   return 'now';
 }

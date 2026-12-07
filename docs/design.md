@@ -220,16 +220,17 @@ type Theme = { name: string; bg: string; surface: string; text: string; muted: s
 
 Mapping from the pi theme JSON: `resolve(x)` = `vars[x]` when `x` is a var name, `x` itself when it starts with `#`. `bg` = `vars.bg0`; `surface` = `resolve(colors.userMessageBg)`; `text` = `resolve(colors.userMessageText)`; `muted` = `resolve(colors.muted)`; `accent` / `success` / `warning` / `error` = `resolve(colors.<same>)`. Any missing value falls back to the Kanagawa Wave value from `~/.pi/agent/themes/kanagawa-wave.json`, hard-coded in the broker.
 
-The app builds a Material 3 dark `ColorScheme` from it: `surface` = bg, `surfaceContainer` = surface, `primary` = accent, `error` = error, `onSurface` = text, `onSurfaceVariant` = muted.
+The app builds a Material 3 dark `ColorScheme` from it: `surface` = bg, `surfaceContainer` = surface, `primary` = accent, `error` = error, `onSurface` = text, `onSurfaceVariant` = muted. Use Android's native sans-serif with 18 sp reading text, 15 sp secondary text and action labels, and 20 sp row and question titles. Respect system font scaling.
 
 ## App screens
 
-1. **Sessions** — one card per session: tmux label (or "no tmux"), project, a status chip (idle / working / **needs you** / error) in theme colours, `lastLine`, model, relative time. "Needs you" sorts first. Tap → chat. App bar shows connection state and the connected host.
+1. **Sessions** — the Signal layout: a compact status strip filters a timestamped session journal. Each row shows the project, tmux label (or "No tmux"), state, latest line, model, and relative time. Sessions that need an answer sort first and get a softly rounded warning surface; other rows stay flat. Tap a row to open the full chat and answer pending questions there. The header shows the routing mark, connection state, and connected host.
+   When multiple connected Pi sessions share a tmux session, show them under one expandable workspace heading. Use the session name from the existing `#S:#I #W` label; don’t infer relationships from window prefixes or worktree paths. A workspace with a session that needs an answer sorts first; sort its rows and other workspaces by the existing waiting-first, newest-first order. Status filters still apply to individual sessions. Unshared or unlabeled sessions stay as individual rows. A Workmux window appears only if it has a registered Pi session.
 2. **Chat** — Gemini-style thread: user bubbles right, assistant markdown left (`flutter_markdown_plus`), tool items as one-line chips, notices small and muted. Pending questions render as an inline card with buttons, a text field (input), or a stepped form (questionnaire). Pill composer at the bottom: a text field, a steer/follow-up toggle shown only while the session is `working`, a send button, and a stop button while `working`.
 
 Typing `/` at the start of the chat composer shows the current session's commands, filtered by name as you type, with descriptions when available. Selecting a suggestion fills the command without sending it. Add arguments as text and press Send to run it. While working or waiting for a dialog visible to Fluorine, a matching command cannot be sent and the composer shows why; normal prompts keep their existing behavior.
 
-Plus a one-time **Pair** screen (QR scanner) when nothing is stored.
+Plus a **Pair** screen that shows the `/fluorine pair` command above a camera preview, with pairing progress and recovery messages visible on screen. Signal changes the visual treatment, not the pairing flow or connection controls. The routing mark is used for the Android launcher and app header; app colors continue to follow Pi's theme.
 
 ## Security notes
 

@@ -34,9 +34,9 @@ class ToolChip extends StatelessWidget {
           item.text,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
             fontFamily: 'monospace',
-            color: colors.onSurfaceVariant,
+            color: colors.onSurface.withAlpha(195),
           ),
         ),
       ),

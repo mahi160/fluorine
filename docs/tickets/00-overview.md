@@ -21,7 +21,9 @@ Tickets in one group can run in parallel once their dependencies are done.
 | E | 09, 10 (after 08) · 11 (after 09) · 14, 15 (after 13) |
 | F | 16, 17, 18 (after 15) |
 | G | 20 (after 04, 08, 09, 10, 12, 17) |
-| H | 19 (after everything) |
+| H | 21 (after 20) |
+| I | 22 (after 21) |
+| J | 19 (after everything) |
 
 ## Tickets
 
@@ -44,6 +46,8 @@ Tickets in one group can run in parallel once their dependencies are done.
 - [x] [17 — mobile: chat screen](17-mobile-chat.md) · L
 - [x] [18 — mobile: notifications with actions](18-mobile-notifications.md) · M
 - [x] [20 — Run Pi slash commands from chat](20-slash-commands.md) · L
+- [x] [21 — Signal visual refresh for Android](21-signal-ui.md) · M
+- [x] [22 — Group Pi sessions by tmux workspace](22-tmux-workspaces.md) · M
 - [ ] [19 — End-to-end check and release APK](19-e2e-release.md) · M · human runs it on the phone
 
 ## After v1

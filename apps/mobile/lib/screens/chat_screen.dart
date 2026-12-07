@@ -74,19 +74,23 @@ class _ChatScreenState extends State<ChatScreen> {
     final connected = store.connection.state == BrokerState.connected;
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: 76,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              session?.tmux?.label ?? 'no tmux',
+              session?.project ?? 'Session',
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w800),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
             if (session != null)
               Text(
-                session.project,
+                session.tmux?.label ?? 'No tmux',
                 style: Theme.of(context).textTheme.bodySmall,
                 maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
           ],
         ),
@@ -104,31 +108,45 @@ class _ChatScreenState extends State<ChatScreen> {
       body: Column(
         children: [
           Expanded(
-            child: ListView.builder(
-              controller: _scroll,
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-              itemCount: items.length + questions.length,
-              itemBuilder: (context, index) {
-                if (index >= items.length) {
-                  final question = questions[index - items.length];
-                  return QuestionCard(
-                    key: ValueKey(question.id),
-                    question: question,
-                    enabled: connected,
-                    answer: (response) =>
-                        store.answer(id, question.id, response),
-                  );
-                }
-                final item = items[index];
-                return Padding(
-                  key: ValueKey(item.id),
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: item.role == ChatRole.tool
-                      ? ToolChip(item: item)
-                      : MessageBubble(item: item),
-                );
-              },
-            ),
+            child: items.isEmpty && questions.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        !connected
+                            ? 'Reconnect to load this conversation.'
+                            : session == null
+                            ? 'Waiting for the session.'
+                            : 'Send a message to pi to start.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    controller: _scroll,
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                    itemCount: items.length + questions.length,
+                    itemBuilder: (context, index) {
+                      if (index >= items.length) {
+                        final question = questions[index - items.length];
+                        return QuestionCard(
+                          key: ValueKey(question.id),
+                          question: question,
+                          enabled: connected,
+                          answer: (response) =>
+                              store.answer(id, question.id, response),
+                        );
+                      }
+                      final item = items[index];
+                      return Padding(
+                        key: ValueKey(item.id),
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: item.role == ChatRole.tool
+                            ? ToolChip(item: item)
+                            : MessageBubble(item: item),
+                      );
+                    },
+                  ),
           ),
           Composer(
             connected: connected && session != null,

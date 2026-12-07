@@ -116,71 +116,77 @@ class _ComposerState extends State<Composer> {
 
   @override
   Widget build(BuildContext context) {
-    final error = Theme.of(context).colorScheme.error;
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            if (widget.connected)
-              ListenableBuilder(
-                listenable: _text,
-                builder: (context, _) => _commandSuggestions(context),
-              ),
-            if (widget.working)
-              SegmentedButton<DeliverAs>(
-                segments: const [
-                  ButtonSegment(value: DeliverAs.steer, label: Text('Steer')),
-                  ButtonSegment(
-                    value: DeliverAs.followUp,
-                    label: Text('Follow-up'),
-                  ),
-                ],
-                showSelectedIcon: false,
-                selected: {_mode},
-                onSelectionChanged: widget.connected
-                    ? (value) => setState(() => _mode = value.single)
-                    : null,
-              ),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _text,
-                    enabled: widget.connected,
-                    minLines: 1,
-                    maxLines: 5,
-                    maxLength: 20000,
-                    decoration: InputDecoration(
-                      hintText: widget.connected
-                          ? 'Message pi'
-                          : 'Disconnected',
-                      counterText: '',
-                    ),
-                  ),
-                ),
+    final colors = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: colors.onSurface.withAlpha(30))),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (widget.connected)
                 ListenableBuilder(
                   listenable: _text,
-                  builder: (_, _) => IconButton(
-                    tooltip: 'Send prompt',
-                    icon: const Icon(Icons.send),
-                    onPressed: _canSend ? _send : null,
-                  ),
+                  builder: (context, _) => _commandSuggestions(context),
                 ),
-                if (widget.working)
-                  IconButton(
-                    tooltip: 'Stop run',
-                    color: error,
-                    icon: const Icon(Icons.stop_circle_outlined),
-                    onPressed: widget.connected ? widget.stop : null,
+              if (widget.working)
+                SegmentedButton<DeliverAs>(
+                  segments: const [
+                    ButtonSegment(value: DeliverAs.steer, label: Text('Steer')),
+                    ButtonSegment(
+                      value: DeliverAs.followUp,
+                      label: Text('Follow-up'),
+                    ),
+                  ],
+                  showSelectedIcon: false,
+                  selected: {_mode},
+                  onSelectionChanged: widget.connected
+                      ? (value) => setState(() => _mode = value.single)
+                      : null,
+                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _text,
+                      enabled: widget.connected,
+                      minLines: 1,
+                      maxLines: 5,
+                      maxLength: 20000,
+                      decoration: InputDecoration(
+                        hintText: widget.connected
+                            ? 'Message pi'
+                            : 'Disconnected',
+                        counterText: '',
+                      ),
+                    ),
                   ),
-              ],
-            ),
-          ],
+                  const SizedBox(width: 8),
+                  ListenableBuilder(
+                    listenable: _text,
+                    builder: (_, _) => IconButton.filled(
+                      tooltip: 'Send prompt',
+                      icon: const Icon(Icons.send),
+                      onPressed: _canSend ? _send : null,
+                    ),
+                  ),
+                  if (widget.working)
+                    IconButton(
+                      tooltip: 'Stop run',
+                      color: colors.error,
+                      icon: const Icon(Icons.stop_circle_outlined),
+                      onPressed: widget.connected ? widget.stop : null,
+                    ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

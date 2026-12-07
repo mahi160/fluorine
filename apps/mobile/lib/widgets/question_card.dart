@@ -61,10 +61,12 @@ class QuestionCard extends StatelessWidget {
       };
     }
 
+    final colors = theme.colorScheme;
     return Card(
+      color: Color.alphaBlend(colors.primary.withAlpha(20), colors.surface),
       shape: RoundedRectangleBorder(
-        side: BorderSide(color: theme.colorScheme.primary),
-        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: colors.primary.withAlpha(100)),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),

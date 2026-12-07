@@ -18,7 +18,7 @@ class MessageBubble extends StatelessWidget {
           item.text,
           textAlign: TextAlign.center,
           style: theme.textTheme.bodySmall?.copyWith(
-            color: colors.onSurfaceVariant,
+            color: colors.onSurface.withAlpha(195),
           ),
         ),
       );
@@ -27,14 +27,22 @@ class MessageBubble extends StatelessWidget {
       return Align(
         alignment: Alignment.centerRight,
         child: FractionallySizedBox(
-          widthFactor: .9,
+          widthFactor: .86,
           alignment: Alignment.centerRight,
           child: Align(
             alignment: Alignment.centerRight,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: colors.surfaceContainer,
-                borderRadius: BorderRadius.circular(20),
+                color: Color.alphaBlend(
+                  colors.primary.withAlpha(28),
+                  colors.surfaceContainer,
+                ),
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(14),
+                  topRight: Radius.circular(14),
+                  bottomLeft: Radius.circular(14),
+                  bottomRight: Radius.circular(4),
+                ),
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
@@ -53,15 +61,20 @@ class MessageBubble extends StatelessWidget {
       child: MarkdownBody(
         data: item.text,
         styleSheet: MarkdownStyleSheet(
-          p: theme.textTheme.bodyMedium?.copyWith(color: colors.onSurface),
+          p: theme.textTheme.bodyLarge?.copyWith(
+            color: colors.onSurface,
+            height: 1.5,
+          ),
           h1: theme.textTheme.headlineSmall?.copyWith(color: colors.onSurface),
           h2: theme.textTheme.titleLarge?.copyWith(color: colors.onSurface),
           h3: theme.textTheme.titleMedium?.copyWith(color: colors.onSurface),
+          listBullet: TextStyle(color: colors.onSurface),
+          blockquote: TextStyle(color: colors.onSurface),
           a: TextStyle(color: colors.primary),
           code: TextStyle(fontFamily: 'monospace', color: colors.onSurface),
           codeblockDecoration: BoxDecoration(
             color: colors.surfaceContainer,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(10),
           ),
         ),
         imageBuilder: (_, title, alt) => Text(alt ?? title ?? 'Image'),

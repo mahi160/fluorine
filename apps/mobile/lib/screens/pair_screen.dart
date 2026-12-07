@@ -7,6 +7,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../connection/pairing_store.dart';
 import '../connection/service.dart';
 import '../protocol/models.dart';
+import '../ui/theme.dart';
 import 'sessions_screen.dart';
 
 class PairScreen extends StatefulWidget {
@@ -75,7 +76,10 @@ class _PairScreenState extends State<PairScreen> {
           content: Text(message),
           action: retry == null
               ? null
-              : SnackBarAction(label: 'Retry', onPressed: () => unawaited(_pair(retry))),
+              : SnackBarAction(
+                  label: 'Retry',
+                  onPressed: () => unawaited(_pair(retry)),
+                ),
         ),
       );
   }
@@ -88,67 +92,83 @@ class _PairScreenState extends State<PairScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final accent = theme.colorScheme.primary;
     return Scaffold(
-      backgroundColor: Colors.black,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          MobileScanner(
-            controller: _scanner,
-            onDetect: _detect,
-            errorBuilder: (context, error) => Center(
-              child: Padding(
-                padding: const EdgeInsets.all(30),
-                child: Text(
-                  error.errorCode == MobileScannerErrorCode.permissionDenied
-                      ? 'Allow camera access in Android settings to scan.'
-                      : 'Camera unavailable. Reopen Fluorine to try again.',
-                  style: const TextStyle(color: Colors.white),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ),
-          ),
-          SafeArea(
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: DecoratedBox(
-                  decoration: const BoxDecoration(
-                    color: Colors.black87,
-                    borderRadius: BorderRadius.all(Radius.circular(12)),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 14,
+      appBar: AppBar(
+        toolbarHeight: 72,
+        title: const Text('Pair with your Mac'),
+      ),
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text('Run this command in pi on your Mac:'),
+                  const SizedBox(height: 8),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: accent,
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    child: _saving
-                        ? const Text(
-                            'Pairing…',
-                            style: TextStyle(color: Colors.white),
-                          )
-                        : const Text.rich(
-                            TextSpan(
-                              children: [
-                                TextSpan(text: 'Run '),
-                                TextSpan(
-                                  text: '/fluorine pair',
-                                  style: TextStyle(fontFamily: 'monospace'),
-                                ),
-                                TextSpan(text: ' in pi'),
-                              ],
-                            ),
-                            style: TextStyle(color: Colors.white),
-                            textAlign: TextAlign.center,
-                          ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: SelectableText(
+                        '/fluorine pair',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: contrastInk(accent),
+                          fontFamily: 'monospace',
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 20),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: AspectRatio(
+                      aspectRatio: 1,
+                      child: ColoredBox(
+                        color: theme.colorScheme.surfaceContainer,
+                        child: MobileScanner(
+                          controller: _scanner,
+                          onDetect: _detect,
+                          errorBuilder: (context, error) => Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(20),
+                              child: Text(
+                                error.errorCode ==
+                                        MobileScannerErrorCode.permissionDenied
+                                    ? 'Allow camera access in Android settings to scan.'
+                                    : 'Camera unavailable. Reopen Fluorine to try again.',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  if (_saving) const LinearProgressIndicator(),
+                  const SizedBox(height: 8),
+                  Text(
+                    _saving
+                        ? 'Pairing…'
+                        : 'Point the camera at the QR code shown in pi.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ],
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }
