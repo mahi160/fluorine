@@ -232,11 +232,18 @@ Typing `/` at the start of the chat composer shows the current session's command
 
 Plus a **Pair** screen that shows the `/fluorine pair` command above a camera preview, with pairing progress and recovery messages visible on screen. Signal changes the visual treatment, not the pairing flow or connection controls. The routing mark is used for the Android launcher and app header; app colors continue to follow Pi's theme.
 
+## App updates
+
+Releases are published on GitHub (`mahi160/fluorine`, public) as tag `vX.Y.Z` with one asset named `fluorine.apk`, signed with the upload keystore. `scripts/release.sh X.Y.Z` builds it with `--build-name X.Y.Z --build-number X*10000+Y*100+Z` and runs `gh release create`.
+
+On launch the Sessions screen fetches `https://api.github.com/repos/mahi160/fluorine/releases/latest` once. When `tag_name` without the `v` is a newer `X.Y.Z` than the installed version name and the release has `fluorine.apk`, a card offers the update. The menu has "Check for updates". Updating downloads the APK into the app cache and opens Android's package installer. The first time, Android asks to allow installs from Fluorine. Android always asks for confirmation; there are no silent installs. Android rejects an APK signed with a different key, so a debug or profile build must be replaced by a release build once (uninstalling clears pairing).
+
 ## Security notes
 
 - Prompts and extension commands from the phone run with your user's permissions. The pairing key is the only gate, so treat it like an SSH key. Re-pair to revoke.
 - Nothing listens publicly unless your router forwards `47821`; don't forward it.
 - The broker logs message types, never message bodies or the key.
+- Updates come over HTTPS from GitHub. Android only installs an update signed with the same key as the installed app, so a tampered APK cannot replace it.
 
 ## Testing (critical only)
 

@@ -10,12 +10,13 @@ import '../protocol/models.dart';
 import '../state/store.dart';
 import '../ui/session_journal.dart';
 import '../ui/theme.dart';
+import '../update/updater.dart';
 import '../widgets/session_card.dart';
 import '../widgets/signal_mark.dart';
 import 'chat_screen.dart';
 import 'pair_screen.dart';
 
-enum _Menu { pair, disconnect }
+enum _Menu { update, pair, disconnect }
 
 class SessionsScreen extends StatefulWidget {
   const SessionsScreen({super.key, required this.store});
@@ -29,8 +30,53 @@ class SessionsScreen extends StatefulWidget {
 class _SessionsScreenState extends State<SessionsScreen> {
   SessionStatus? _filter;
   FluorineStore get store => widget.store;
+  Release? _update;
+  bool _downloading = false;
+  double? _progress;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_checkUpdate(manual: false));
+  }
+
+  void _say(String message) {
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  Future<void> _checkUpdate({required bool manual}) async {
+    try {
+      final release = await checkForUpdate();
+      if (!mounted) return;
+      setState(() => _update = release);
+      if (manual && release == null) _say('Fluorine is up to date.');
+    } catch (_) {
+      if (manual) _say('Could not check for updates.');
+    }
+  }
+
+  Future<void> _install(Release release) async {
+    setState(() {
+      _downloading = true;
+      _progress = null;
+    });
+    try {
+      final opened = await installUpdate(release, (progress) {
+        if (mounted) setState(() => _progress = progress);
+      });
+      if (!opened) _say('Allow installs from Fluorine, then tap Update again.');
+    } catch (_) {
+      _say('Could not download the update.');
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
 
   Future<void> _select(BuildContext context, _Menu action) async {
+    if (action == _Menu.update) return _checkUpdate(manual: true);
     try {
       if (await stopService() is! ServiceRequestSuccess) {
         throw StateError('Could not stop the connection');
@@ -104,6 +150,10 @@ class _SessionsScreenState extends State<SessionsScreen> {
             PopupMenuButton<_Menu>(
               onSelected: (action) => unawaited(_select(context, action)),
               itemBuilder: (_) => const [
+                PopupMenuItem(
+                  value: _Menu.update,
+                  child: Text('Check for updates'),
+                ),
                 PopupMenuItem(value: _Menu.pair, child: Text('Re-pair')),
                 PopupMenuItem(
                   value: _Menu.disconnect,
@@ -117,6 +167,38 @@ class _SessionsScreenState extends State<SessionsScreen> {
           top: false,
           child: Column(
             children: [
+              if (_update case final release?)
+                Card(
+                  margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Fluorine ${release.version} is available',
+                                style: Theme.of(context).textTheme.titleSmall,
+                              ),
+                            ),
+                            FilledButton(
+                              onPressed: _downloading
+                                  ? null
+                                  : () => unawaited(_install(release)),
+                              child: const Text('Update'),
+                            ),
+                          ],
+                        ),
+                        if (_downloading) ...[
+                          const SizedBox(height: 8),
+                          LinearProgressIndicator(value: _progress),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: Row(
